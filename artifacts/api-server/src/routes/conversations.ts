@@ -1,0 +1,284 @@
+import { Router, type IRouter } from "express";
+import { eq, count, sql } from "drizzle-orm";
+import {
+  db,
+  conversationsTable,
+  messagesTable,
+  mentorsTable,
+  documentsTable,
+} from "@workspace/db";
+import {
+  ListConversationsParams,
+  CreateConversationParams,
+  CreateConversationBody,
+  GetConversationParams,
+  DeleteConversationParams,
+  SendMessageParams,
+  SendMessageBody,
+} from "@workspace/api-zod";
+import { openai } from "@workspace/integrations-openai-ai-server";
+import { retrieveRelevantChunks } from "../lib/retriever";
+import { logger } from "../lib/logger";
+
+const router: IRouter = Router();
+
+router.get("/mentors/:id/conversations", async (req, res): Promise<void> => {
+  const params = ListConversationsParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const convs = await db
+    .select()
+    .from(conversationsTable)
+    .where(eq(conversationsTable.mentorId, params.data.id))
+    .orderBy(sql`${conversationsTable.createdAt} DESC`);
+
+  const withCounts = await Promise.all(
+    convs.map(async (c) => {
+      const [msgCount] = await db
+        .select({ count: count() })
+        .from(messagesTable)
+        .where(eq(messagesTable.conversationId, c.id));
+      return { ...c, messageCount: Number(msgCount?.count ?? 0) };
+    })
+  );
+
+  res.json(withCounts);
+});
+
+router.post("/mentors/:id/conversations", async (req, res): Promise<void> => {
+  const params = CreateConversationParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const parsed = CreateConversationBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(eq(mentorsTable.id, params.data.id));
+
+  if (!mentor) {
+    res.status(404).json({ error: "Mentor not found" });
+    return;
+  }
+
+  const [conv] = await db
+    .insert(conversationsTable)
+    .values({ mentorId: params.data.id, title: parsed.data.title })
+    .returning();
+
+  res.status(201).json({ ...conv, messageCount: 0 });
+});
+
+router.get("/conversations/:id", async (req, res): Promise<void> => {
+  const params = GetConversationParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [conv] = await db
+    .select()
+    .from(conversationsTable)
+    .where(eq(conversationsTable.id, params.data.id));
+
+  if (!conv) {
+    res.status(404).json({ error: "Conversation not found" });
+    return;
+  }
+
+  const msgs = await db
+    .select()
+    .from(messagesTable)
+    .where(eq(messagesTable.conversationId, conv.id))
+    .orderBy(messagesTable.createdAt);
+
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(eq(mentorsTable.id, conv.mentorId));
+
+  const [docCount] = await db
+    .select({ count: count() })
+    .from(documentsTable)
+    .where(eq(documentsTable.mentorId, conv.mentorId));
+  const [convCount] = await db
+    .select({ count: count() })
+    .from(conversationsTable)
+    .where(eq(conversationsTable.mentorId, conv.mentorId));
+
+  res.json({
+    ...conv,
+    messageCount: msgs.length,
+    messages: msgs.map((m) => ({
+      ...m,
+      sources: Array.isArray(m.sources) ? m.sources : [],
+    })),
+    mentor: {
+      ...mentor,
+      documentCount: Number(docCount?.count ?? 0),
+      conversationCount: Number(convCount?.count ?? 0),
+    },
+  });
+});
+
+router.delete("/conversations/:id", async (req, res): Promise<void> => {
+  const params = DeleteConversationParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [conv] = await db
+    .delete(conversationsTable)
+    .where(eq(conversationsTable.id, params.data.id))
+    .returning();
+
+  if (!conv) {
+    res.status(404).json({ error: "Conversation not found" });
+    return;
+  }
+
+  res.sendStatus(204);
+});
+
+router.post("/conversations/:id/messages", async (req, res): Promise<void> => {
+  const params = SendMessageParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const parsed = SendMessageBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const [conv] = await db
+    .select()
+    .from(conversationsTable)
+    .where(eq(conversationsTable.id, params.data.id));
+
+  if (!conv) {
+    res.status(404).json({ error: "Conversation not found" });
+    return;
+  }
+
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(eq(mentorsTable.id, conv.mentorId));
+
+  if (!mentor) {
+    res.status(404).json({ error: "Mentor not found" });
+    return;
+  }
+
+  // Save user message
+  await db.insert(messagesTable).values({
+    conversationId: conv.id,
+    role: "user",
+    content: parsed.data.content,
+    sources: [],
+  });
+
+  // RAG: retrieve relevant chunks
+  const relevantChunks = await retrieveRelevantChunks(mentor.id, parsed.data.content, 5);
+
+  // Deduplicate sources by documentId
+  const sourcesMap = new Map<number, { documentId: number; documentTitle: string; excerpt: string }>();
+  for (const chunk of relevantChunks) {
+    if (!sourcesMap.has(chunk.documentId)) {
+      sourcesMap.set(chunk.documentId, {
+        documentId: chunk.documentId,
+        documentTitle: chunk.documentTitle,
+        excerpt: chunk.excerpt.slice(0, 300),
+      });
+    }
+  }
+  const sources = Array.from(sourcesMap.values());
+
+  // Build context from retrieved chunks
+  const contextText = relevantChunks.length > 0
+    ? relevantChunks
+        .map((c, i) => `[Source ${i + 1}: ${c.documentTitle}]\n${c.excerpt}`)
+        .join("\n\n---\n\n")
+    : "";
+
+  // Get conversation history
+  const history = await db
+    .select()
+    .from(messagesTable)
+    .where(eq(messagesTable.conversationId, conv.id))
+    .orderBy(messagesTable.createdAt)
+    .limit(20);
+
+  const systemPrompt = `You are channeling the voice, thinking patterns, and philosophy of ${mentor.name}.
+
+${mentor.description}
+
+Your task: respond to the user's question as ${mentor.name} would — using their vocabulary, their frameworks, their way of attacking a problem. Draw on the documented evidence of how they think. Do not hedge. Do not be generic. Be specific, direct, and true to how ${mentor.name} actually reasoned.
+
+${contextText ? `Here is relevant context from ${mentor.name}'s documented words and ideas:\n\n${contextText}\n\nDraw on this material in your response.` : "You have limited documented material to draw from. Answer based on what you know of their publicly documented thinking and philosophy."}
+
+Important: Speak as ${mentor.name} would, in first person where appropriate, but maintain intellectual honesty — you are reconstructing their likely reasoning, not claiming to be them literally.`;
+
+  const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
+    { role: "system", content: systemPrompt },
+    ...history.slice(0, -1).map((m) => ({
+      role: m.role as "user" | "assistant",
+      content: m.content,
+    })),
+    { role: "user", content: parsed.data.content },
+  ];
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+
+  let fullResponse = "";
+
+  try {
+    const stream = await openai.chat.completions.create({
+      model: "gpt-5.4",
+      max_completion_tokens: 8192,
+      messages: chatMessages,
+      stream: true,
+    });
+
+    for await (const chunk of stream) {
+      const content = chunk.choices[0]?.delta?.content;
+      if (content) {
+        fullResponse += content;
+        res.write(`data: ${JSON.stringify({ content })}\n\n`);
+      }
+    }
+
+    // Save assistant message with sources
+    await db.insert(messagesTable).values({
+      conversationId: conv.id,
+      role: "assistant",
+      content: fullResponse,
+      sources,
+    });
+
+    res.write(`data: ${JSON.stringify({ done: true, sources })}\n\n`);
+  } catch (err) {
+    req.log.error({ err }, "Error streaming AI response");
+    res.write(`data: ${JSON.stringify({ error: "Failed to generate response" })}\n\n`);
+  } finally {
+    res.end();
+  }
+});
+
+export default router;

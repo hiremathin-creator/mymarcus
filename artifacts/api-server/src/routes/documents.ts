@@ -1,0 +1,218 @@
+import { Router, type IRouter } from "express";
+import { eq, count } from "drizzle-orm";
+import { db, documentsTable, mentorsTable, documentChunksTable } from "@workspace/db";
+import {
+  IngestTextParams,
+  IngestTextBody,
+  IngestUrlParams,
+  IngestUrlBody,
+  IngestYoutubeParams,
+  IngestYoutubeBody,
+  DeleteDocumentParams,
+  ListDocumentsParams,
+} from "@workspace/api-zod";
+import { processAndChunkDocument, scrapeUrl, scrapeYoutube } from "../lib/ingestion";
+import { logger } from "../lib/logger";
+
+const router: IRouter = Router();
+
+router.get("/mentors/:id/documents", async (req, res): Promise<void> => {
+  const params = ListDocumentsParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(eq(mentorsTable.id, params.data.id));
+
+  if (!mentor) {
+    res.status(404).json({ error: "Mentor not found" });
+    return;
+  }
+
+  const docs = await db
+    .select()
+    .from(documentsTable)
+    .where(eq(documentsTable.mentorId, params.data.id))
+    .orderBy(documentsTable.createdAt);
+
+  res.json(docs.map((d) => ({ ...d, chunkCount: d.chunkCount ?? 0 })));
+});
+
+router.post("/mentors/:id/documents", async (req, res): Promise<void> => {
+  const params = IngestTextParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const parsed = IngestTextBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(eq(mentorsTable.id, params.data.id));
+
+  if (!mentor) {
+    res.status(404).json({ error: "Mentor not found" });
+    return;
+  }
+
+  const [doc] = await db
+    .insert(documentsTable)
+    .values({
+      mentorId: params.data.id,
+      title: parsed.data.title,
+      sourceType: "text",
+      sourceUrl: null,
+      status: "processing",
+      chunkCount: 0,
+    })
+    .returning();
+
+  res.status(201).json({ ...doc, chunkCount: 0 });
+
+  // Process async
+  processAndChunkDocument(doc.id, doc.mentorId, parsed.data.content).catch((err) => {
+    logger.error({ err, documentId: doc.id }, "Failed to process text document");
+  });
+});
+
+router.post("/mentors/:id/ingest/url", async (req, res): Promise<void> => {
+  const params = IngestUrlParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const parsed = IngestUrlBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(eq(mentorsTable.id, params.data.id));
+
+  if (!mentor) {
+    res.status(404).json({ error: "Mentor not found" });
+    return;
+  }
+
+  let title = parsed.data.title ?? parsed.data.url;
+  if (title.length > 120) title = title.slice(0, 120);
+
+  const [doc] = await db
+    .insert(documentsTable)
+    .values({
+      mentorId: params.data.id,
+      title,
+      sourceType: "url",
+      sourceUrl: parsed.data.url,
+      status: "processing",
+      chunkCount: 0,
+    })
+    .returning();
+
+  res.status(201).json({ ...doc, chunkCount: 0 });
+
+  // Scrape and process async
+  (async () => {
+    try {
+      const content = await scrapeUrl(parsed.data.url);
+      await processAndChunkDocument(doc.id, doc.mentorId, content);
+    } catch (err) {
+      logger.error({ err, documentId: doc.id }, "Failed to scrape URL");
+      await db
+        .update(documentsTable)
+        .set({ status: "failed", errorMessage: String(err) })
+        .where(eq(documentsTable.id, doc.id));
+    }
+  })();
+});
+
+router.post("/mentors/:id/ingest/youtube", async (req, res): Promise<void> => {
+  const params = IngestYoutubeParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const parsed = IngestYoutubeBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(eq(mentorsTable.id, params.data.id));
+
+  if (!mentor) {
+    res.status(404).json({ error: "Mentor not found" });
+    return;
+  }
+
+  let title = parsed.data.title ?? `YouTube: ${parsed.data.url}`;
+  if (title.length > 120) title = title.slice(0, 120);
+
+  const [doc] = await db
+    .insert(documentsTable)
+    .values({
+      mentorId: params.data.id,
+      title,
+      sourceType: "youtube",
+      sourceUrl: parsed.data.url,
+      status: "processing",
+      chunkCount: 0,
+    })
+    .returning();
+
+  res.status(201).json({ ...doc, chunkCount: 0 });
+
+  // Transcribe and process async
+  (async () => {
+    try {
+      const { content } = await scrapeYoutube(parsed.data.url);
+      await processAndChunkDocument(doc.id, doc.mentorId, content);
+    } catch (err) {
+      logger.error({ err, documentId: doc.id }, "Failed to process YouTube transcript");
+      await db
+        .update(documentsTable)
+        .set({ status: "failed", errorMessage: String(err) })
+        .where(eq(documentsTable.id, doc.id));
+    }
+  })();
+});
+
+router.delete("/documents/:id", async (req, res): Promise<void> => {
+  const params = DeleteDocumentParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [doc] = await db
+    .delete(documentsTable)
+    .where(eq(documentsTable.id, params.data.id))
+    .returning();
+
+  if (!doc) {
+    res.status(404).json({ error: "Document not found" });
+    return;
+  }
+
+  res.sendStatus(204);
+});
+
+export default router;
