@@ -1,6 +1,6 @@
-# MentorMind
+# MyMarcus
 
-A RAG-based AI consultation platform where users build knowledge bases of great minds (Steve Jobs, Elon Musk, Marcus Aurelius, etc.) and interrogate their decisions through those lenses.
+A RAG-based AI assistant where users build a personal knowledge base by uploading their own content (text, articles, YouTube transcripts) and ask questions answered strictly from that material — no general knowledge, no pre-seeded content.
 
 ## Run & Operate
 
@@ -30,7 +30,11 @@ A RAG-based AI consultation platform where users build knowledge bases of great 
 - `lib/db/src/schema/` — Drizzle schema: mentors, documents, document_chunks, conversations, messages
 - `artifacts/api-server/src/routes/` — route handlers (mentors.ts, documents.ts, conversations.ts)
 - `artifacts/api-server/src/lib/` — shared libs: chunker.ts, retriever.ts (BM25-style FTS), ingestion.ts
-- `artifacts/mentor-mind/src/` — React frontend
+- `artifacts/mentor-mind/src/` — React frontend (renamed to MyMarcus)
+  - `pages/home.tsx` — centered prompt box + knowledge base + sessions tabs
+  - `pages/ingest.tsx` — standalone content upload (text / URL / YouTube)
+  - `pages/conversation.tsx` — streaming chat with sources; auto-sends initial question from `?q=` param
+  - `components/layout.tsx` — MyMarcus navbar with Add Content button
 - `lib/integrations-openai-ai-server/` — OpenAI client wrapper
 
 ## Architecture decisions
@@ -43,7 +47,11 @@ A RAG-based AI consultation platform where users build knowledge bases of great 
 
 ## Product
 
-Users add "mentors" — historical or living figures they admire. They feed in biographies, articles, YouTube transcripts. Then they open a consultation and ask questions like "What would Steve Jobs have done after getting acquired?" The AI responds in the voice and reasoning patterns of that mentor, grounded in the ingested knowledge base.
+Users upload their own content (text, articles, YouTube transcripts) into a personal knowledge base. A central prompt box lets them ask any question — the AI answers strictly from the uploaded material, never using general knowledge to fill gaps. If no relevant content is found, it says so explicitly.
+
+**Single workspace model**: mentor ID = 1 is the one workspace. No multi-mentor gallery. DB is clean (no pre-seeded content).
+
+**UX flow**: Home → type question → create conversation + redirect with `?q=` param → conversation auto-sends initial question → streaming RAG response with source citations.
 
 ## Gotchas
 

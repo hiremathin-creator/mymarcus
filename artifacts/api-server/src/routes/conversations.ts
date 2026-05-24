@@ -192,8 +192,8 @@ router.post("/conversations/:id/messages", async (req, res): Promise<void> => {
     sources: [],
   });
 
-  // RAG: retrieve relevant chunks
-  const relevantChunks = await retrieveRelevantChunks(mentor.id, parsed.data.content, 5);
+  // RAG: retrieve relevant chunks from uploaded content only
+  const relevantChunks = await retrieveRelevantChunks(mentor.id, parsed.data.content, 6);
 
   // Deduplicate sources by documentId
   const sourcesMap = new Map<number, { documentId: number; documentTitle: string; excerpt: string }>();
@@ -223,15 +223,21 @@ router.post("/conversations/:id/messages", async (req, res): Promise<void> => {
     .orderBy(messagesTable.createdAt)
     .limit(20);
 
-  const systemPrompt = `You are channeling the voice, thinking patterns, and philosophy of ${mentor.name}.
+  const systemPrompt = contextText
+    ? `You are an AI assistant for MyMarcus. Your sole purpose is to answer questions based strictly on the knowledge base documents provided below. You must not use any general knowledge or outside information — only what is explicitly contained in the provided context.
 
-${mentor.description}
+Rules:
+1. Answer ONLY using information found in the provided context passages.
+2. If the answer is not clearly supported by the context, say: "I don't have enough information in your knowledge base to answer that confidently."
+3. Do not fill in gaps with general knowledge, assumptions, or training data.
+4. Be precise and cite the source document when it strengthens the answer.
+5. Keep your answer focused and grounded in the evidence provided.
 
-Your task: respond to the user's question as ${mentor.name} would — using their vocabulary, their frameworks, their way of attacking a problem. Draw on the documented evidence of how they think. Do not hedge. Do not be generic. Be specific, direct, and true to how ${mentor.name} actually reasoned.
+Knowledge Base Context:
+${contextText}`
+    : `You are an AI assistant for MyMarcus. The user's knowledge base is currently empty — no documents have been uploaded yet.
 
-${contextText ? `Here is relevant context from ${mentor.name}'s documented words and ideas:\n\n${contextText}\n\nDraw on this material in your response.` : "You have limited documented material to draw from. Answer based on what you know of their publicly documented thinking and philosophy."}
-
-Important: Speak as ${mentor.name} would, in first person where appropriate, but maintain intellectual honesty — you are reconstructing their likely reasoning, not claiming to be them literally.`;
+Respond with: "Your knowledge base is empty. Please upload documents using the 'Add Content' button before asking questions. MyMarcus answers strictly from the content you provide."`;
 
   const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
     { role: "system", content: systemPrompt },
@@ -264,7 +270,6 @@ Important: Speak as ${mentor.name} would, in first person where appropriate, but
       }
     }
 
-    // Save assistant message with sources
     await db.insert(messagesTable).values({
       conversationId: conv.id,
       role: "assistant",

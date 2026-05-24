@@ -5,9 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/layout";
 
 import Home from "@/pages/home";
-import MentorNew from "@/pages/mentor-new";
-import MentorDetail from "@/pages/mentor-detail";
-import MentorIngest from "@/pages/mentor-ingest";
+import Ingest from "@/pages/ingest";
 import Conversation from "@/pages/conversation";
 import NotFound from "@/pages/not-found";
 
@@ -18,9 +16,7 @@ function Router() {
     <Layout>
       <Switch>
         <Route path="/" component={Home} />
-        <Route path="/mentors/new" component={MentorNew} />
-        <Route path="/mentors/:id" component={MentorDetail} />
-        <Route path="/mentors/:id/ingest" component={MentorIngest} />
+        <Route path="/ingest" component={Ingest} />
         <Route path="/conversations/:id" component={Conversation} />
         <Route component={NotFound} />
       </Switch>
