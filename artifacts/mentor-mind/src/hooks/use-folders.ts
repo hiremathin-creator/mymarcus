@@ -6,15 +6,34 @@ export interface Folder {
   parentId: string | null;
 }
 
-const DEFAULT_FOLDERS: Folder[] = [
-  { id: "biographies", name: "Biographies", parentId: null },
-  { id: "youtube", name: "YouTube", parentId: null },
-  { id: "articles", name: "Articles", parentId: null },
-  { id: "podcasts", name: "Podcasts / Interviews", parentId: null },
-  { id: "others", name: "Others", parentId: null },
+const IDOLS = [
+  { id: "steve-jobs", name: "Steve Jobs" },
+  { id: "elon-musk", name: "Elon Musk" },
+  { id: "jeff-bezos", name: "Jeff Bezos" },
+  { id: "gokul-rajaram", name: "Gokul Rajaram" },
+  { id: "naval-ravikant", name: "Naval Ravikant" },
 ];
 
-const STORAGE_KEY = "mymarcus-folders-v1";
+const SUBCATEGORIES = [
+  { suffix: "biographies", name: "Biographies" },
+  { suffix: "youtube", name: "YouTube" },
+  { suffix: "articles", name: "Articles" },
+  { suffix: "podcasts", name: "Podcasts / Interviews" },
+  { suffix: "others", name: "Others" },
+];
+
+const DEFAULT_FOLDERS: Folder[] = [
+  ...IDOLS.map(idol => ({ id: idol.id, name: idol.name, parentId: null })),
+  ...IDOLS.flatMap(idol =>
+    SUBCATEGORIES.map(sub => ({
+      id: `${idol.id}-${sub.suffix}`,
+      name: sub.name,
+      parentId: idol.id,
+    }))
+  ),
+];
+
+const STORAGE_KEY = "mymarcus-folders-v2";
 
 export function useFolders() {
   const [folders, setFolders] = useState<Folder[]>(() => {
