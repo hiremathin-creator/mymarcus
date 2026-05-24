@@ -4,9 +4,25 @@ import { Plus, PanelLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sidebar } from "./sidebar";
 
+function getInitialSidebarState(): boolean {
+  try {
+    const stored = localStorage.getItem("mymarcus-sidebar-open");
+    if (stored !== null) return stored === "true";
+  } catch {}
+  return true;
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(getInitialSidebarState);
+
+  const toggleSidebar = () => {
+    setSidebarOpen(prev => {
+      const next = !prev;
+      try { localStorage.setItem("mymarcus-sidebar-open", String(next)); } catch {}
+      return next;
+    });
+  };
   const isConversation = location.startsWith("/conversations/");
 
   return (
@@ -18,7 +34,7 @@ export function Layout({ children }: { children: ReactNode }) {
               variant="ghost"
               size="icon"
               className={`h-8 w-8 transition-colors ${sidebarOpen ? "text-foreground bg-accent" : "text-muted-foreground hover:text-foreground"}`}
-              onClick={() => setSidebarOpen(o => !o)}
+              onClick={toggleSidebar}
               title="Toggle library"
             >
               <PanelLeft className="h-4 w-4" />
