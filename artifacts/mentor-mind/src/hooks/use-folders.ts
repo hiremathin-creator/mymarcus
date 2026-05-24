@@ -33,7 +33,7 @@ const DEFAULT_FOLDERS: Folder[] = [
   ),
 ];
 
-const STORAGE_KEY = "mymarcus-folders-v2";
+const STORAGE_KEY = "mymarcus-folders-v3";
 
 export function useFolders() {
   const [folders, setFolders] = useState<Folder[]>(() => {
