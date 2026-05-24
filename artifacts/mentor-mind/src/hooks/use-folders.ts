@@ -22,6 +22,8 @@ const SUBCATEGORIES = [
   { suffix: "others", name: "Others" },
 ];
 
+const IDOL_NAMES = new Set(IDOLS.map(i => i.name));
+
 const DEFAULT_FOLDERS: Folder[] = [
   ...IDOLS.map(idol => ({ id: idol.id, name: idol.name, parentId: null })),
   ...IDOLS.flatMap(idol =>
@@ -34,18 +36,31 @@ const DEFAULT_FOLDERS: Folder[] = [
 ];
 
 const STORAGE_KEY = "mymarcus-folders-v3";
+const OLD_KEYS = ["mymarcus-folders-v1", "mymarcus-folders-v2"];
+
+function hasIdolStructure(folders: Folder[]): boolean {
+  const rootNames = folders
+    .filter(f => f.parentId === null)
+    .map(f => f.name);
+  return rootNames.some(name => IDOL_NAMES.has(name));
+}
+
+function loadFolders(): Folder[] {
+  try {
+    OLD_KEYS.forEach(key => localStorage.removeItem(key));
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed) && parsed.length > 0 && hasIdolStructure(parsed)) {
+        return parsed;
+      }
+    }
+  } catch {}
+  return DEFAULT_FOLDERS;
+}
 
 export function useFolders() {
-  const [folders, setFolders] = useState<Folder[]>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return DEFAULT_FOLDERS;
-  });
+  const [folders, setFolders] = useState<Folder[]>(loadFolders);
 
   useEffect(() => {
     try {
