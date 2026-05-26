@@ -1,7 +1,9 @@
-import { Globe, Youtube, FileText, X, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import { Globe, Youtube, FileText, X, Loader2, CheckCircle2, AlertCircle, Plus, Pencil, Trash2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useListDocuments, getListDocumentsQueryKey } from "@workspace/api-client-react";
+import { useFolders } from "@/hooks/use-folders";
 
 const WORKSPACE_MENTOR_ID = 1;
 
@@ -27,10 +29,95 @@ function getStatusIcon(status: string) {
   }
 }
 
+interface FolderRowProps {
+  id: string;
+  name: string;
+  onRename: (id: string, name: string) => void;
+  onDelete: (id: string) => void;
+}
+
+function FolderRow({ id, name, onRename, onDelete }: FolderRowProps) {
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState(name);
+  const [hovered, setHovered] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editing) inputRef.current?.select();
+  }, [editing]);
+
+  const save = () => {
+    const trimmed = editName.trim();
+    if (trimmed && trimmed !== name) onRename(id, trimmed);
+    else setEditName(name);
+    setEditing(false);
+  };
+
+  return (
+    <div
+      className="group flex items-center gap-2 px-2 py-[6px] mx-1 rounded-md hover:bg-accent/50 transition-colors cursor-default select-none"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <User className="h-3.5 w-3.5 text-primary/50 shrink-0" />
+
+      {editing ? (
+        <input
+          ref={inputRef}
+          value={editName}
+          onChange={e => setEditName(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === "Enter") save();
+            if (e.key === "Escape") { setEditName(name); setEditing(false); }
+          }}
+          onBlur={save}
+          className="flex-1 min-w-0 bg-transparent border-b border-primary/60 text-xs font-sans outline-none text-foreground pb-0.5"
+        />
+      ) : (
+        <span
+          className="flex-1 min-w-0 truncate text-xs font-sans text-foreground/80"
+          onDoubleClick={() => setEditing(true)}
+        >
+          {name}
+        </span>
+      )}
+
+      {hovered && !editing && (
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            onClick={() => setEditing(true)}
+            className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+            title="Rename"
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+          <button
+            onClick={() => onDelete(id)}
+            className="p-0.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+            title="Delete"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
+  const { folders, addFolder, renameFolder, deleteFolder } = useFolders();
   const { data: documents, isLoading } = useListDocuments(WORKSPACE_MENTOR_ID, {
     query: { queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) }
   });
+
+  const [addingFolder, setAddingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
+
+  const handleAdd = () => {
+    if (newFolderName.trim()) addFolder(newFolderName.trim());
+    setNewFolderName("");
+    setAddingFolder(false);
+  };
 
   return (
     <aside
@@ -45,54 +132,108 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             <span className="text-[10px] font-sans font-semibold uppercase tracking-widest text-muted-foreground">
               Library
             </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 text-muted-foreground hover:text-foreground"
-              onClick={onClose}
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
+            <div className="flex items-center gap-0.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                onClick={() => setAddingFolder(true)}
+                title="Add folder"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                onClick={onClose}
+                title="Close"
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto py-2 min-h-0">
-            {isLoading ? (
-              <div className="px-3 py-4 space-y-2">
-                {[1, 2, 3].map(i => (
-                  <div key={i} className="h-8 bg-accent/30 rounded-md animate-pulse" />
-                ))}
-              </div>
-            ) : !documents || documents.length === 0 ? (
-              <div className="px-4 py-6 text-center">
-                <FileText className="h-6 w-6 text-muted-foreground/40 mx-auto mb-2" />
-                <p className="text-xs font-sans text-muted-foreground/60 leading-relaxed">
-                  No documents yet.<br />Add content from the home page.
+          <div className="flex-1 overflow-y-auto min-h-0">
+            {/* People Folders */}
+            <div className="py-2">
+              <p className="px-3 mb-1 text-[9px] font-sans font-semibold uppercase tracking-widest text-muted-foreground/50">
+                People
+              </p>
+
+              {folders.map(folder => (
+                <FolderRow
+                  key={folder.id}
+                  id={folder.id}
+                  name={folder.name}
+                  onRename={renameFolder}
+                  onDelete={deleteFolder}
+                />
+              ))}
+
+              {addingFolder ? (
+                <div className="flex items-center gap-2 px-2 py-[6px] mx-1">
+                  <User className="h-3.5 w-3.5 text-primary/50 shrink-0" />
+                  <input
+                    autoFocus
+                    value={newFolderName}
+                    onChange={e => setNewFolderName(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === "Enter") handleAdd();
+                      if (e.key === "Escape") { setAddingFolder(false); setNewFolderName(""); }
+                    }}
+                    onBlur={handleAdd}
+                    placeholder="Name…"
+                    className="flex-1 min-w-0 bg-transparent border-b border-primary/60 text-xs font-sans outline-none text-foreground placeholder:text-muted-foreground/50 pb-0.5"
+                  />
+                </div>
+              ) : (
+                <button
+                  onClick={() => setAddingFolder(true)}
+                  className="flex items-center gap-2 px-2 py-[6px] mx-1 w-[calc(100%-8px)] rounded-md text-muted-foreground/60 hover:text-muted-foreground hover:bg-accent/40 transition-colors"
+                >
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                  <span className="text-xs font-sans">Add person</span>
+                </button>
+              )}
+            </div>
+
+            {/* Documents */}
+            <div className="border-t border-border/30 py-2">
+              <p className="px-3 mb-1 text-[9px] font-sans font-semibold uppercase tracking-widest text-muted-foreground/50">
+                Documents
+              </p>
+              {isLoading ? (
+                <div className="px-3 space-y-2 py-2">
+                  {[1, 2, 3].map(i => (
+                    <div key={i} className="h-6 bg-accent/30 rounded-md animate-pulse" />
+                  ))}
+                </div>
+              ) : !documents || documents.length === 0 ? (
+                <p className="px-3 py-3 text-xs font-sans text-muted-foreground/50 leading-relaxed">
+                  No documents yet.
                 </p>
-              </div>
-            ) : (
-              <div className="px-2 space-y-0.5">
-                {documents.map(doc => (
-                  <div
-                    key={doc.id}
-                    className="flex items-center gap-2 px-2 py-[6px] rounded-md hover:bg-accent/50 transition-colors group"
-                    title={doc.title}
-                  >
-                    <span className="text-muted-foreground/60 group-hover:text-muted-foreground transition-colors">
-                      {getSourceIcon(doc.sourceType)}
-                    </span>
-                    <span className="flex-1 min-w-0 text-xs font-sans text-foreground/80 truncate">
-                      {doc.title}
-                    </span>
-                    {getStatusIcon(doc.status)}
-                  </div>
-                ))}
-              </div>
-            )}
+              ) : (
+                <div className="px-1 space-y-0.5">
+                  {documents.map(doc => (
+                    <div
+                      key={doc.id}
+                      className="flex items-center gap-2 px-2 py-[6px] rounded-md hover:bg-accent/50 transition-colors"
+                      title={doc.title}
+                    >
+                      <span className="text-muted-foreground/60">{getSourceIcon(doc.sourceType)}</span>
+                      <span className="flex-1 min-w-0 text-xs font-sans text-foreground/80 truncate">{doc.title}</span>
+                      {getStatusIcon(doc.status)}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           {documents && documents.length > 0 && (
             <div className="px-3 py-2 border-t border-border/30 shrink-0">
-              <p className="text-[10px] font-sans text-muted-foreground/60">
+              <p className="text-[10px] font-sans text-muted-foreground/50">
                 {documents.filter(d => d.status === "ready").length} of {documents.length} ready
               </p>
             </div>

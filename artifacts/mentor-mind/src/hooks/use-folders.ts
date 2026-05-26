@@ -3,47 +3,24 @@ import { useState, useEffect } from "react";
 export interface Folder {
   id: string;
   name: string;
-  parentId: string | null;
 }
 
-const IDOLS = [
+const DEFAULT_FOLDERS: Folder[] = [
   { id: "steve-jobs", name: "Steve Jobs" },
   { id: "elon-musk", name: "Elon Musk" },
-  { id: "jeff-bezos", name: "Jeff Bezos" },
   { id: "gokul-rajaram", name: "Gokul Rajaram" },
+  { id: "vaibhav-domkundwar", name: "Vaibhav Domkundwar" },
   { id: "naval-ravikant", name: "Naval Ravikant" },
 ];
 
-const SUBCATEGORIES = [
-  { suffix: "biographies", name: "Biographies" },
-  { suffix: "youtube", name: "YouTube" },
-  { suffix: "articles", name: "Articles" },
-  { suffix: "podcasts", name: "Podcasts / Interviews" },
-  { suffix: "others", name: "Others" },
+const STORAGE_KEY = "mymarcus-folders-v4";
+const OLD_KEYS = [
+  "mymarcus-folders-v1",
+  "mymarcus-folders-v2",
+  "mymarcus-folders-v3",
 ];
 
-const IDOL_NAMES = new Set(IDOLS.map(i => i.name));
-
-const DEFAULT_FOLDERS: Folder[] = [
-  ...IDOLS.map(idol => ({ id: idol.id, name: idol.name, parentId: null })),
-  ...IDOLS.flatMap(idol =>
-    SUBCATEGORIES.map(sub => ({
-      id: `${idol.id}-${sub.suffix}`,
-      name: sub.name,
-      parentId: idol.id,
-    }))
-  ),
-];
-
-const STORAGE_KEY = "mymarcus-folders-v3";
-const OLD_KEYS = ["mymarcus-folders-v1", "mymarcus-folders-v2"];
-
-function hasIdolStructure(folders: Folder[]): boolean {
-  const rootNames = folders
-    .filter(f => f.parentId === null)
-    .map(f => f.name);
-  return rootNames.some(name => IDOL_NAMES.has(name));
-}
+const DEFAULT_IDS = new Set(DEFAULT_FOLDERS.map(f => f.id));
 
 function loadFolders(): Folder[] {
   try {
@@ -51,8 +28,16 @@ function loadFolders(): Folder[] {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed) && parsed.length > 0 && hasIdolStructure(parsed)) {
-        return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const flat = parsed.filter(
+          (f: unknown) =>
+            f !== null &&
+            typeof f === "object" &&
+            "id" in (f as object) &&
+            "name" in (f as object) &&
+            typeof (f as Folder).name === "string"
+        ) as Folder[];
+        if (flat.some(f => DEFAULT_IDS.has(f.id))) return flat;
       }
     }
   } catch {}
@@ -68,9 +53,9 @@ export function useFolders() {
     } catch {}
   }, [folders]);
 
-  const addFolder = (name: string, parentId: string | null = null): string => {
+  const addFolder = (name: string): string => {
     const id = `folder-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setFolders(prev => [...prev, { id, name: name.trim(), parentId }]);
+    setFolders(prev => [...prev, { id, name: name.trim() }]);
     return id;
   };
 
@@ -80,16 +65,8 @@ export function useFolders() {
   };
 
   const deleteFolder = (id: string) => {
-    const getAllDescendants = (folderId: string, all: Folder[]): string[] => {
-      const children = all.filter(f => f.parentId === folderId);
-      return [folderId, ...children.flatMap(c => getAllDescendants(c.id, all))];
-    };
-    const toDelete = new Set(getAllDescendants(id, folders));
-    setFolders(prev => prev.filter(f => !toDelete.has(f.id)));
+    setFolders(prev => prev.filter(f => f.id !== id));
   };
 
-  const getRootFolders = (): Folder[] => folders.filter(f => f.parentId === null);
-  const getChildFolders = (parentId: string): Folder[] => folders.filter(f => f.parentId === parentId);
-
-  return { folders, addFolder, renameFolder, deleteFolder, getRootFolders, getChildFolders };
+  return { folders, addFolder, renameFolder, deleteFolder };
 }
