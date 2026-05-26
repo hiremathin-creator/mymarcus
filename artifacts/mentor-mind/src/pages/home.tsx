@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useFolders } from "@/hooks/use-folders";
 import { useDocumentFolders } from "@/hooks/use-document-folders";
+import { useDocumentCategories } from "@/hooks/use-document-categories";
 
 const WORKSPACE_MENTOR_ID = 1;
 
@@ -49,7 +50,63 @@ function extractUrls(text: string): string[] {
 type JobStatus = "pending" | "processing" | "done" | "failed";
 interface Job { url: string; status: JobStatus; error?: string; }
 
-const CATEGORIES: { id: Category; label: string; description: string; icon: React.ReactNode; color: string }[] = [
+interface DocItem {
+  id: number;
+  title: string;
+  sourceType: string;
+  status: string;
+  url?: string | null;
+}
+
+const BROWSE_CATEGORIES: {
+  id: Category;
+  label: string;
+  description: string;
+  icon: React.ReactNode;
+  accent: string;
+  border: string;
+}[] = [
+  {
+    id: "youtube",
+    label: "YouTube",
+    description: "Video transcripts",
+    icon: <Youtube className="h-6 w-6" />,
+    accent: "text-red-400",
+    border: "hover:border-red-500/40 hover:bg-red-500/5",
+  },
+  {
+    id: "biographies",
+    label: "Biographies",
+    description: "Books & memoirs",
+    icon: <BookOpen className="h-6 w-6" />,
+    accent: "text-amber-400",
+    border: "hover:border-amber-500/40 hover:bg-amber-500/5",
+  },
+  {
+    id: "articles",
+    label: "Articles",
+    description: "Essays & interviews",
+    icon: <Newspaper className="h-6 w-6" />,
+    accent: "text-blue-400",
+    border: "hover:border-blue-500/40 hover:bg-blue-500/5",
+  },
+  {
+    id: "others",
+    label: "Others",
+    description: "Podcasts & notes",
+    icon: <MoreHorizontal className="h-6 w-6" />,
+    accent: "text-purple-400",
+    border: "hover:border-purple-500/40 hover:bg-purple-500/5",
+  },
+];
+
+const UPLOAD_CATEGORIES: {
+  id: Category;
+  label: string;
+  description: string;
+  icon: React.ReactNode;
+  color: string;
+}[] = [
   {
     id: "youtube",
     label: "YouTube",
@@ -80,20 +137,6 @@ const CATEGORIES: { id: Category; label: string; description: string; icon: Reac
   },
 ];
 
-interface DocItem {
-  id: number;
-  title: string;
-  sourceType: string;
-  status: string;
-  url?: string | null;
-}
-
-function getSourceGroup(sourceType: string): "youtube" | "urls" | "documents" {
-  if (sourceType === "youtube") return "youtube";
-  if (sourceType === "url") return "urls";
-  return "documents";
-}
-
 function getStatusIcon(status: string) {
   switch (status) {
     case "processing": return <Loader2 className="h-3 w-3 animate-spin text-amber-500 shrink-0" />;
@@ -103,50 +146,16 @@ function getStatusIcon(status: string) {
   }
 }
 
-const GROUP_META = {
-  youtube: { label: "YouTube", icon: <Youtube className="h-3.5 w-3.5" />, color: "text-red-400" },
-  urls:    { label: "Articles & URLs", icon: <Globe className="h-3.5 w-3.5" />, color: "text-blue-400" },
-  documents: { label: "Documents", icon: <FileText className="h-3.5 w-3.5" />, color: "text-amber-400" },
-} as const;
-
-function ContentGroups({ docs }: { docs: DocItem[] }) {
-  const groups = (["youtube", "urls", "documents"] as const)
-    .map(key => ({ key, ...GROUP_META[key], docs: docs.filter(d => getSourceGroup(d.sourceType) === key) }))
-    .filter(g => g.docs.length > 0);
-
-  if (docs.length === 0) return null;
-
-  return (
-    <div className="space-y-6">
-      {groups.map(group => (
-        <div key={group.key}>
-          <div className="flex items-center gap-2 mb-2">
-            <span className={group.color}>{group.icon}</span>
-            <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
-              {group.label}
-            </p>
-            <span className="text-xs text-muted-foreground/50">({group.docs.length})</span>
-          </div>
-          <div className="space-y-1.5">
-            {group.docs.map(doc => (
-              <div
-                key={doc.id}
-                className="flex items-center gap-3 px-3 py-2.5 bg-card/40 border border-border/30 rounded-lg"
-              >
-                <span className={`shrink-0 ${group.color}`}>{group.icon}</span>
-                <span className="flex-1 min-w-0 text-sm font-sans text-foreground/90 truncate">
-                  {doc.title}
-                </span>
-                {getStatusIcon(doc.status)}
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+function getCategoryIcon(cat: Category) {
+  const meta = BROWSE_CATEGORIES.find(c => c.id === cat);
+  return meta ? meta.icon : <FileText className="h-3.5 w-3.5" />;
 }
 
+function getCategoryAccent(cat: Category) {
+  return BROWSE_CATEGORIES.find(c => c.id === cat)?.accent ?? "text-muted-foreground";
+}
+
+// --- PEOPLE HUB (all persons grid) ---
 function PeopleHubView({
   folders,
   allDocs,
@@ -163,18 +172,6 @@ function PeopleHubView({
   const getCount = (folderId: string) =>
     Object.values(docFolderMap).filter(fid => fid === folderId).length;
 
-  const getTypeCounts = (folderId: string) => {
-    const ids = new Set(
-      Object.entries(docFolderMap).filter(([, fid]) => fid === folderId).map(([id]) => Number(id))
-    );
-    const docs = allDocs.filter(d => ids.has(d.id));
-    return {
-      youtube: docs.filter(d => d.sourceType === "youtube").length,
-      urls: docs.filter(d => d.sourceType === "url").length,
-      documents: docs.filter(d => d.sourceType === "text").length,
-    };
-  };
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -182,127 +179,12 @@ function PeopleHubView({
       transition={{ duration: 0.3 }}
       className="max-w-4xl mx-auto w-full px-4 pb-12"
     >
-      {/* People folders grid */}
-      <div className="mb-10">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-primary/60" />
-            <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
-              People
-            </p>
-          </div>
-          <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5" onClick={onAddContent}>
-            <Upload className="h-3.5 w-3.5" />
-            Add content
-          </Button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-          {folders.map(folder => {
-            const count = getCount(folder.id);
-            const types = getTypeCounts(folder.id);
-            return (
-              <motion.button
-                key={folder.id}
-                onClick={() => onFolderClick(folder.id)}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                className="flex flex-col items-start gap-3 p-4 rounded-xl border border-border/40 bg-card/40 text-left hover:border-primary/40 hover:bg-card/60 transition-all cursor-pointer"
-              >
-                <div className="flex items-center justify-between w-full">
-                  <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                    <User className="h-4 w-4 text-primary/60" />
-                  </div>
-                  {count > 0 && (
-                    <span className="text-xs font-sans text-muted-foreground">{count}</span>
-                  )}
-                </div>
-                <div>
-                  <p className="font-serif text-sm font-medium text-foreground">{folder.name}</p>
-                  {count > 0 ? (
-                    <div className="flex items-center gap-2 mt-1">
-                      {types.youtube > 0 && (
-                        <span className="flex items-center gap-0.5 text-[10px] text-red-400">
-                          <Youtube className="h-2.5 w-2.5" />{types.youtube}
-                        </span>
-                      )}
-                      {types.urls > 0 && (
-                        <span className="flex items-center gap-0.5 text-[10px] text-blue-400">
-                          <Globe className="h-2.5 w-2.5" />{types.urls}
-                        </span>
-                      )}
-                      {types.documents > 0 && (
-                        <span className="flex items-center gap-0.5 text-[10px] text-amber-400">
-                          <FileText className="h-2.5 w-2.5" />{types.documents}
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-[10px] font-sans text-muted-foreground/50 mt-0.5">No content yet</p>
-                  )}
-                </div>
-              </motion.button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* All uploaded content */}
-      {allDocs.length > 0 && (
-        <div>
-          <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
-            All uploaded content
-          </p>
-          <ContentGroups docs={allDocs} />
-        </div>
-      )}
-    </motion.div>
-  );
-}
-
-function FolderView({
-  folderId,
-  folderName,
-  documents,
-  folderDocIds,
-  onBack,
-  onAddContent,
-}: {
-  folderId: string;
-  folderName: string;
-  documents: DocItem[];
-  folderDocIds: Set<number>;
-  onBack: () => void;
-  onAddContent: () => void;
-}) {
-  const folderDocs = documents.filter(d => folderDocIds.has(d.id));
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="max-w-4xl mx-auto w-full px-4 pb-12"
-    >
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onBack}
-            className="flex items-center gap-1 text-xs font-sans text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-2">
+          <Users className="h-4 w-4 text-primary/60" />
+          <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
             People
-          </button>
-          <div className="h-4 w-px bg-border/40" />
-          <div className="flex items-center gap-2">
-            <User className="h-4 w-4 text-primary/60" />
-            <h2 className="font-serif text-xl text-foreground">{folderName}</h2>
-          </div>
-          {folderDocs.length > 0 && (
-            <span className="text-xs font-sans text-muted-foreground">
-              {folderDocs.length} item{folderDocs.length !== 1 ? "s" : ""}
-            </span>
-          )}
+          </p>
         </div>
         <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5" onClick={onAddContent}>
           <Upload className="h-3.5 w-3.5" />
@@ -310,22 +192,264 @@ function FolderView({
         </Button>
       </div>
 
-      {folderDocs.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
-          <User className="h-10 w-10 text-muted-foreground/30" />
-          <p className="font-sans text-sm text-muted-foreground">No content assigned to {folderName} yet.</p>
-          <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5 mt-2" onClick={onAddContent}>
-            <Upload className="h-3.5 w-3.5" />
-            Add content
-          </Button>
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+        {folders.map(folder => {
+          const count = getCount(folder.id);
+          return (
+            <motion.button
+              key={folder.id}
+              onClick={() => onFolderClick(folder.id)}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              className="flex flex-col items-start gap-3 p-4 rounded-xl border border-border/40 bg-card/40 text-left hover:border-primary/40 hover:bg-card/60 transition-all cursor-pointer"
+            >
+              <div className="flex items-center justify-between w-full">
+                <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
+                  <User className="h-4 w-4 text-primary/60" />
+                </div>
+                {count > 0 && (
+                  <span className="text-xs font-sans text-muted-foreground">{count}</span>
+                )}
+              </div>
+              <div>
+                <p className="font-serif text-sm font-medium text-foreground">{folder.name}</p>
+                <p className="text-[10px] font-sans text-muted-foreground/50 mt-0.5">
+                  {count > 0 ? `${count} item${count !== 1 ? "s" : ""}` : "No content yet"}
+                </p>
+              </div>
+            </motion.button>
+          );
+        })}
+      </div>
+
+      {allDocs.length > 0 && (
+        <div className="mt-10">
+          <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
+            All uploaded content
+          </p>
+          <div className="space-y-1.5">
+            {allDocs.map(doc => (
+              <div key={doc.id} className="flex items-center gap-3 px-3 py-2.5 bg-card/40 border border-border/30 rounded-lg">
+                <span className="text-muted-foreground/60 shrink-0">
+                  {doc.sourceType === "youtube" ? <Youtube className="h-3.5 w-3.5" /> :
+                   doc.sourceType === "url" ? <Globe className="h-3.5 w-3.5" /> :
+                   <FileText className="h-3.5 w-3.5" />}
+                </span>
+                <span className="flex-1 min-w-0 text-sm font-sans text-foreground/90 truncate">{doc.title}</span>
+                {getStatusIcon(doc.status)}
+              </div>
+            ))}
+          </div>
         </div>
-      ) : (
-        <ContentGroups docs={folderDocs} />
       )}
     </motion.div>
   );
 }
 
+// --- PERSON CATEGORY VIEW (4 cards for a specific person) ---
+function PersonCategoryView({
+  folderName,
+  folderDocs,
+  categoryMap,
+  onCategoryClick,
+  onBack,
+  onAddContent,
+}: {
+  folderName: string;
+  folderDocs: DocItem[];
+  categoryMap: Record<number, string>;
+  onCategoryClick: (cat: Category) => void;
+  onBack: () => void;
+  onAddContent: (cat: Category) => void;
+}) {
+  const countForCat = (cat: Category) =>
+    folderDocs.filter(d => categoryMap[d.id] === cat).length;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+      className="max-w-4xl mx-auto w-full px-4 pb-12"
+    >
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-2 mb-6">
+        <button
+          onClick={onBack}
+          className="flex items-center gap-1 text-xs font-sans text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+          People
+        </button>
+        <span className="text-muted-foreground/30 text-xs">/</span>
+        <div className="flex items-center gap-1.5">
+          <User className="h-3.5 w-3.5 text-primary/60" />
+          <span className="text-sm font-serif text-foreground">{folderName}</span>
+        </div>
+      </div>
+
+      {/* 4 category cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {BROWSE_CATEGORIES.map(cat => {
+          const count = countForCat(cat.id);
+          return (
+            <motion.button
+              key={cat.id}
+              onClick={() => count > 0 ? onCategoryClick(cat.id) : onAddContent(cat.id)}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              className={`group flex flex-col items-start gap-3 p-5 rounded-xl border border-border/40 bg-card/40 text-left transition-all cursor-pointer ${cat.border}`}
+            >
+              <div className={`transition-colors text-muted-foreground ${cat.accent} group-hover:${cat.accent}`}>
+                {cat.icon}
+              </div>
+              <div>
+                <p className="font-serif text-sm font-medium text-foreground">{cat.label}</p>
+                <p className="font-sans text-xs text-muted-foreground mt-0.5 leading-snug">
+                  {count > 0
+                    ? `${count} item${count !== 1 ? "s" : ""}`
+                    : "Add content"}
+                </p>
+              </div>
+            </motion.button>
+          );
+        })}
+      </div>
+
+      {folderDocs.length === 0 && (
+        <p className="text-sm font-sans text-muted-foreground/50 text-center mt-10">
+          No content assigned to {folderName} yet. Upload content and assign it here.
+        </p>
+      )}
+    </motion.div>
+  );
+}
+
+// --- CATEGORY CONTENT VIEW (docs for person + category) ---
+function CategoryContentView({
+  folderName,
+  folderId,
+  category,
+  folderDocs,
+  categoryMap,
+  onBack,
+  onAddContent,
+}: {
+  folderName: string;
+  folderId: string;
+  category: Category;
+  folderDocs: DocItem[];
+  categoryMap: Record<number, string>;
+  onBack: () => void;
+  onAddContent: (cat: Category) => void;
+}) {
+  const [, setLocation] = useLocation();
+  const catMeta = BROWSE_CATEGORIES.find(c => c.id === category)!;
+  const docs = folderDocs.filter(d => categoryMap[d.id] === category);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+      className="max-w-4xl mx-auto w-full px-4 pb-12"
+    >
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-2 mb-6">
+        <button
+          onClick={() => setLocation("/?view=people")}
+          className="text-xs font-sans text-muted-foreground hover:text-foreground transition-colors"
+        >
+          People
+        </button>
+        <span className="text-muted-foreground/30 text-xs">/</span>
+        <button
+          onClick={onBack}
+          className="flex items-center gap-1.5 text-xs font-sans text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <User className="h-3 w-3" />
+          {folderName}
+        </button>
+        <span className="text-muted-foreground/30 text-xs">/</span>
+        <div className={`flex items-center gap-1.5 text-xs font-sans ${catMeta.accent}`}>
+          <span className="h-3 w-3">{getCategoryIcon(category)}</span>
+          {catMeta.label}
+        </div>
+      </div>
+
+      {/* Header */}
+      <div className="flex items-center justify-between mb-5">
+        <div className={`flex items-center gap-2 ${catMeta.accent}`}>
+          {catMeta.icon}
+          <h2 className="font-serif text-xl text-foreground">{catMeta.label}</h2>
+          {docs.length > 0 && (
+            <span className="text-sm font-sans text-muted-foreground ml-1">
+              ({docs.length})
+            </span>
+          )}
+        </div>
+        <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5" onClick={() => onAddContent(category)}>
+          <Upload className="h-3.5 w-3.5" />
+          Add {catMeta.label}
+        </Button>
+      </div>
+
+      {docs.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
+          <span className={`opacity-30 ${catMeta.accent}`}>{catMeta.icon}</span>
+          <p className="font-sans text-sm text-muted-foreground">
+            No {catMeta.label.toLowerCase()} content for {folderName} yet.
+          </p>
+          <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5 mt-2" onClick={() => onAddContent(category)}>
+            <Upload className="h-3.5 w-3.5" />
+            Add {catMeta.label}
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {docs.map(doc => (
+            <div
+              key={doc.id}
+              className="flex items-center gap-3 px-4 py-3 bg-card/40 border border-border/30 rounded-lg hover:bg-card/60 transition-colors group"
+            >
+              <span className={`shrink-0 ${catMeta.accent}`}>
+                {catMeta.icon}
+              </span>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
+                {doc.url && (
+                  <a
+                    href={doc.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={e => e.stopPropagation()}
+                    className="text-[11px] font-sans text-muted-foreground/60 hover:text-primary truncate block mt-0.5"
+                  >
+                    {doc.url}
+                  </a>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {getStatusIcon(doc.status)}
+                {doc.status === "ready" && (
+                  <span className="text-[10px] font-sans text-emerald-500">Indexed</span>
+                )}
+                {doc.status === "processing" && (
+                  <span className="text-[10px] font-sans text-amber-500">Processing…</span>
+                )}
+                {doc.status === "failed" && (
+                  <span className="text-[10px] font-sans text-destructive">Failed</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+// --- FOLDER PICKER (after upload) ---
 function FolderPicker({
   docCount,
   onAssign,
@@ -336,7 +460,6 @@ function FolderPicker({
   onSkip: () => void;
 }) {
   const { folders } = useFolders();
-
   return (
     <div className="space-y-6 py-2">
       <div className="text-center space-y-2">
@@ -350,7 +473,6 @@ function FolderPicker({
           {docCount} item{docCount !== 1 ? "s" : ""} queued for indexing.
         </p>
       </div>
-
       <div className="space-y-3">
         <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground text-center">
           Assign to a person (optional)
@@ -368,7 +490,6 @@ function FolderPicker({
           ))}
         </div>
       </div>
-
       <div className="flex justify-center">
         <button
           onClick={onSkip}
@@ -381,6 +502,7 @@ function FolderPicker({
   );
 }
 
+// --- YOUTUBE UPLOAD ---
 function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -441,7 +563,6 @@ function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
         disabled={running}
       />
       <p className="text-xs text-muted-foreground">{validUrls.length} valid YouTube link(s) detected</p>
-
       {jobs.length > 0 && (
         <div className="space-y-1.5 max-h-48 overflow-y-auto">
           {allDone && (
@@ -461,7 +582,6 @@ function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
           ))}
         </div>
       )}
-
       <div className="flex justify-end gap-2">
         {allDone && doneCount > 0 && (
           <Button variant="outline" size="sm" onClick={() => onDone(collectedIds.current)}>
@@ -469,14 +589,23 @@ function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
           </Button>
         )}
         <Button onClick={handleStart} disabled={running || validUrls.length === 0}>
-          {running ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Processing…</> : <><Youtube className="mr-2 h-4 w-4" />Extract Transcripts</>}
+          {running
+            ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Processing…</>
+            : <><Youtube className="mr-2 h-4 w-4" />Extract Transcripts</>}
         </Button>
       </div>
     </div>
   );
 }
 
-function ContentUpload({ category, onDone }: { category: Exclude<Category, "youtube">; onDone: (docIds: number[]) => void }) {
+// --- CONTENT UPLOAD (text / file) ---
+function ContentUpload({
+  category,
+  onDone,
+}: {
+  category: Exclude<Category, "youtube">;
+  onDone: (docIds: number[]) => void;
+}) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const ingestText = useIngestText();
@@ -512,7 +641,6 @@ function ContentUpload({ category, onDone }: { category: Exclude<Category, "yout
       const formData = new FormData();
       formData.append("file", file);
       if (fileTitle.trim()) formData.append("title", fileTitle.trim());
-
       const res = await fetch(`/api/mentors/${WORKSPACE_MENTOR_ID}/ingest/file`, {
         method: "POST",
         body: formData,
@@ -529,7 +657,7 @@ function ContentUpload({ category, onDone }: { category: Exclude<Category, "yout
     }
   };
 
-  const label = CATEGORIES.find(c => c.id === category)?.label ?? category;
+  const label = UPLOAD_CATEGORIES.find(c => c.id === category)?.label ?? category;
 
   return (
     <Tabs defaultValue="file" className="w-full">
@@ -541,21 +669,19 @@ function ContentUpload({ category, onDone }: { category: Exclude<Category, "yout
           <FileText className="mr-1.5 h-3.5 w-3.5" /> Paste Text
         </TabsTrigger>
       </TabsList>
-
       <TabsContent value="file" className="mt-0 space-y-4">
         <div
           onClick={() => fileRef.current?.click()}
           className="border-2 border-dashed border-border/50 hover:border-primary/40 rounded-xl p-8 text-center cursor-pointer transition-colors group"
         >
           <Upload className="h-8 w-8 text-muted-foreground mx-auto mb-3 group-hover:text-primary/60 transition-colors" />
-          {file ? (
-            <p className="text-sm font-medium text-foreground">{file.name}</p>
-          ) : (
-            <>
-              <p className="text-sm font-medium text-foreground">Click to upload a file</p>
-              <p className="text-xs text-muted-foreground mt-1">PDF, TXT, DOCX, MD supported · up to 50 MB</p>
-            </>
-          )}
+          {file
+            ? <p className="text-sm font-medium text-foreground">{file.name}</p>
+            : <>
+                <p className="text-sm font-medium text-foreground">Click to upload a file</p>
+                <p className="text-xs text-muted-foreground mt-1">PDF, TXT, DOCX, MD supported · up to 50 MB</p>
+              </>
+          }
           <input
             ref={fileRef}
             type="file"
@@ -577,11 +703,12 @@ function ContentUpload({ category, onDone }: { category: Exclude<Category, "yout
         )}
         <div className="flex justify-end">
           <Button onClick={handleFileUpload} disabled={!file || uploading}>
-            {uploading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Uploading…</> : <><Upload className="mr-2 h-4 w-4" />Upload to {label}</>}
+            {uploading
+              ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Uploading…</>
+              : <><Upload className="mr-2 h-4 w-4" />Upload to {label}</>}
           </Button>
         </div>
       </TabsContent>
-
       <TabsContent value="text" className="mt-0 space-y-4">
         <input
           value={textTitle}
@@ -601,7 +728,9 @@ function ContentUpload({ category, onDone }: { category: Exclude<Category, "yout
             onClick={handleTextSubmit}
             disabled={ingestText.isPending || !textTitle.trim() || textContent.trim().length < 50}
           >
-            {ingestText.isPending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Processing…</> : <><FileText className="mr-2 h-4 w-4" />Add to {label}</>}
+            {ingestText.isPending
+              ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Processing…</>
+              : <><FileText className="mr-2 h-4 w-4" />Add to {label}</>}
           </Button>
         </div>
       </TabsContent>
@@ -609,6 +738,7 @@ function ContentUpload({ category, onDone }: { category: Exclude<Category, "yout
   );
 }
 
+// === MAIN HOME PAGE ===
 export default function Home() {
   const [, setLocation] = useLocation();
   const search = useSearch();
@@ -622,10 +752,12 @@ export default function Home() {
 
   const { folders } = useFolders();
   const { map: docFolderMap, assignToFolder, getDocIdsForFolder } = useDocumentFolders();
+  const { map: categoryMap, saveCategory } = useDocumentCategories();
 
   const params = new URLSearchParams(search);
   const viewParam = params.get("view");
   const activeFolderId = params.get("folder");
+  const activeCat = params.get("cat") as Category | null;
   const inPeopleView = viewParam === "people";
   const activeFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
 
@@ -672,7 +804,11 @@ export default function Home() {
     });
   };
 
+  // Called when upload finishes — save category, then show folder picker
   const handleUploadDone = (docIds: number[]) => {
+    if (openCategory && docIds.length > 0) {
+      saveCategory(docIds, openCategory);
+    }
     setOpenCategory(null);
     if (docIds.length > 0) setPendingDocIds(docIds);
   };
@@ -687,14 +823,12 @@ export default function Home() {
 
   const closeDialog = () => { setOpenCategory(null); setPendingDocIds(null); };
 
-  const activeCategory = CATEGORIES.find(c => c.id === openCategory);
   const dialogOpen = openCategory !== null || pendingDocIds !== null;
+  const activeUploadCat = UPLOAD_CATEGORIES.find(c => c.id === openCategory);
 
-  const promptLabel = activeFolder
-    ? `Ask about ${activeFolder.name}`
-    : inPeopleView
-    ? "Ask your knowledge base"
-    : "Ask your knowledge base";
+  // Docs assigned to the active folder
+  const folderDocIds = activeFolderId ? getDocIdsForFolder(activeFolderId) : new Set<number>();
+  const folderDocs = (documents ?? []).filter(d => folderDocIds.has(d.id)) as DocItem[];
 
   return (
     <div className="flex flex-col min-h-[calc(100vh-57px)]">
@@ -708,7 +842,7 @@ export default function Home() {
         >
           <div className="space-y-2">
             <h1 className="text-4xl md:text-5xl font-serif text-foreground tracking-tight">
-              {promptLabel}
+              {activeFolder ? `Ask about ${activeFolder.name}` : "Ask your knowledge base"}
             </h1>
             <p className="text-muted-foreground font-sans text-sm md:text-base">
               {hasDocuments
@@ -721,7 +855,7 @@ export default function Home() {
             <Textarea
               ref={textareaRef}
               value={question}
-              onChange={(e) => setQuestion(e.target.value)}
+              onChange={e => setQuestion(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={hasDocuments ? "What would you like to know?" : "Add content first to ask questions…"}
               disabled={isCreating || !hasDocuments}
@@ -743,21 +877,35 @@ export default function Home() {
         </motion.div>
       </div>
 
-      {/* Main content area */}
+      {/* Routed content area */}
       <AnimatePresence mode="wait">
-        {inPeopleView && activeFolder ? (
-          // Drill-down: specific person's content
-          <FolderView
-            key={`folder-${activeFolderId}`}
-            folderId={activeFolderId!}
+        {inPeopleView && activeFolder && activeCat ? (
+          // Level 3: specific category content for a person
+          <CategoryContentView
+            key={`cat-${activeFolderId}-${activeCat}`}
             folderName={activeFolder.name}
-            documents={(documents ?? []) as DocItem[]}
-            folderDocIds={getDocIdsForFolder(activeFolderId!)}
+            folderId={activeFolderId!}
+            category={activeCat}
+            folderDocs={folderDocs}
+            categoryMap={categoryMap}
+            onBack={() => setLocation(`/?view=people&folder=${encodeURIComponent(activeFolderId!)}`)}
+            onAddContent={(cat) => setOpenCategory(cat)}
+          />
+        ) : inPeopleView && activeFolder ? (
+          // Level 2: person's 4 category cards
+          <PersonCategoryView
+            key={`person-${activeFolderId}`}
+            folderName={activeFolder.name}
+            folderDocs={folderDocs}
+            categoryMap={categoryMap}
+            onCategoryClick={(cat) =>
+              setLocation(`/?view=people&folder=${encodeURIComponent(activeFolderId!)}&cat=${cat}`)
+            }
             onBack={() => setLocation("/?view=people")}
-            onAddContent={() => setOpenCategory("others")}
+            onAddContent={(cat) => setOpenCategory(cat)}
           />
         ) : inPeopleView ? (
-          // People hub: all folders + all content
+          // Level 1: all people cards
           <PeopleHubView
             key="people-hub"
             folders={folders}
@@ -767,7 +915,7 @@ export default function Home() {
             onAddContent={() => setOpenCategory("others")}
           />
         ) : (
-          // Default home: 4 category boxes + sessions
+          // Default home: 4 upload boxes + sessions
           <motion.div
             key="home"
             initial={{ opacity: 0 }}
@@ -779,7 +927,7 @@ export default function Home() {
               Add to knowledge base
             </p>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {CATEGORIES.map(cat => (
+              {UPLOAD_CATEGORIES.map(cat => (
                 <motion.button
                   key={cat.id}
                   onClick={() => setOpenCategory(cat.id)}
@@ -798,7 +946,6 @@ export default function Home() {
               ))}
             </div>
 
-            {/* Sessions */}
             {(convsLoading || (conversations && conversations.length > 0)) && (
               <div className="mt-10">
                 <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
@@ -810,10 +957,10 @@ export default function Home() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {conversations!.slice().reverse().map((conv) => (
+                    {conversations!.slice().reverse().map(conv => (
                       <div key={conv.id} className="group relative flex items-center">
                         <Link href={`/conversations/${conv.id}`} className="flex-1">
-                          <div className="flex items-center justify-between p-4 bg-card/60 border border-border/40 rounded-lg hover:bg-card/80 hover:border-primary/30 transition-all cursor-pointer pr-12">
+                          <div className="flex items-center p-4 bg-card/60 border border-border/40 rounded-lg hover:bg-card/80 hover:border-primary/30 transition-all cursor-pointer pr-12">
                             <div className="min-w-0 flex-1">
                               <p className="font-serif text-sm text-foreground truncate">{conv.title}</p>
                               <div className="flex items-center gap-3 mt-1 text-[11px] font-sans text-muted-foreground">
@@ -843,7 +990,10 @@ export default function Home() {
                               </AlertDialogHeader>
                               <AlertDialogFooter className="font-sans">
                                 <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => handleDeleteConversation(conv.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                                <AlertDialogAction
+                                  onClick={() => handleDeleteConversation(conv.id)}
+                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                >
                                   Delete
                                 </AlertDialogAction>
                               </AlertDialogFooter>
@@ -861,7 +1011,7 @@ export default function Home() {
       </AnimatePresence>
 
       {/* Upload / Folder Picker Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) closeDialog(); }}>
+      <Dialog open={dialogOpen} onOpenChange={open => { if (!open) closeDialog(); }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             {pendingDocIds !== null ? (
@@ -874,15 +1024,13 @@ export default function Home() {
             ) : (
               <>
                 <div className="flex items-center gap-3 mb-1">
-                  {activeCategory && (
-                    <span className="text-muted-foreground">{activeCategory.icon}</span>
-                  )}
+                  {activeUploadCat && <span className="text-muted-foreground">{activeUploadCat.icon}</span>}
                   <DialogTitle className="font-serif text-xl">
-                    Add to {activeCategory?.label}
+                    Add to {activeUploadCat?.label}
                   </DialogTitle>
                 </div>
                 <DialogDescription className="font-sans text-sm">
-                  {activeCategory?.description}
+                  {activeUploadCat?.description}
                 </DialogDescription>
               </>
             )}
