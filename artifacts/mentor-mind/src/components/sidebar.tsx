@@ -1,9 +1,11 @@
 import { useState, useRef, useEffect } from "react";
+import { useLocation, useSearch } from "wouter";
 import { Globe, Youtube, FileText, X, Loader2, CheckCircle2, AlertCircle, Plus, Pencil, Trash2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useListDocuments, getListDocumentsQueryKey } from "@workspace/api-client-react";
 import { useFolders } from "@/hooks/use-folders";
+import { useDocumentFolders } from "@/hooks/use-document-folders";
 
 const WORKSPACE_MENTOR_ID = 1;
 
@@ -32,11 +34,14 @@ function getStatusIcon(status: string) {
 interface FolderRowProps {
   id: string;
   name: string;
+  isActive: boolean;
+  docCount: number;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
+  onClick: () => void;
 }
 
-function FolderRow({ id, name, onRename, onDelete }: FolderRowProps) {
+function FolderRow({ id, name, isActive, docCount, onRename, onDelete, onClick }: FolderRowProps) {
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState(name);
   const [hovered, setHovered] = useState(false);
@@ -55,11 +60,17 @@ function FolderRow({ id, name, onRename, onDelete }: FolderRowProps) {
 
   return (
     <div
-      className="group flex items-center gap-2 px-2 py-[6px] mx-1 rounded-md hover:bg-accent/50 transition-colors cursor-default select-none"
+      className={cn(
+        "group flex items-center gap-2 px-2 py-[6px] mx-1 rounded-md transition-colors cursor-pointer select-none",
+        isActive
+          ? "bg-primary/10 text-primary"
+          : "hover:bg-accent/50 text-foreground/80"
+      )}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      onClick={() => { if (!editing) onClick(); }}
     >
-      <User className="h-3.5 w-3.5 text-primary/50 shrink-0" />
+      <User className={cn("h-3.5 w-3.5 shrink-0", isActive ? "text-primary" : "text-primary/50")} />
 
       {editing ? (
         <input
@@ -71,19 +82,26 @@ function FolderRow({ id, name, onRename, onDelete }: FolderRowProps) {
             if (e.key === "Escape") { setEditName(name); setEditing(false); }
           }}
           onBlur={save}
+          onClick={e => e.stopPropagation()}
           className="flex-1 min-w-0 bg-transparent border-b border-primary/60 text-xs font-sans outline-none text-foreground pb-0.5"
         />
       ) : (
         <span
-          className="flex-1 min-w-0 truncate text-xs font-sans text-foreground/80"
-          onDoubleClick={() => setEditing(true)}
+          className={cn("flex-1 min-w-0 truncate text-xs font-sans", isActive ? "text-primary font-medium" : "text-foreground/80")}
+          onDoubleClick={e => { e.stopPropagation(); setEditing(true); }}
         >
           {name}
         </span>
       )}
 
+      {docCount > 0 && !hovered && !editing && (
+        <span className={cn("text-[10px] font-sans shrink-0", isActive ? "text-primary/70" : "text-muted-foreground/50")}>
+          {docCount}
+        </span>
+      )}
+
       {hovered && !editing && (
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0" onClick={e => e.stopPropagation()}>
           <button
             onClick={() => setEditing(true)}
             className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
@@ -106,9 +124,13 @@ function FolderRow({ id, name, onRename, onDelete }: FolderRowProps) {
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { folders, addFolder, renameFolder, deleteFolder } = useFolders();
+  const { getDocIdsForFolder } = useDocumentFolders();
   const { data: documents, isLoading } = useListDocuments(WORKSPACE_MENTOR_ID, {
     query: { queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) }
   });
+  const [, setLocation] = useLocation();
+  const search = useSearch();
+  const activeFolderId = new URLSearchParams(search).get("folder");
 
   const [addingFolder, setAddingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
@@ -117,6 +139,14 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     if (newFolderName.trim()) addFolder(newFolderName.trim());
     setNewFolderName("");
     setAddingFolder(false);
+  };
+
+  const handleFolderClick = (id: string) => {
+    if (activeFolderId === id) {
+      setLocation("/");
+    } else {
+      setLocation(`/?folder=${encodeURIComponent(id)}`);
+    }
   };
 
   return (
@@ -166,8 +196,11 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   key={folder.id}
                   id={folder.id}
                   name={folder.name}
+                  isActive={activeFolderId === folder.id}
+                  docCount={getDocIdsForFolder(folder.id).size}
                   onRename={renameFolder}
                   onDelete={deleteFolder}
+                  onClick={() => handleFolderClick(folder.id)}
                 />
               ))}
 
@@ -198,10 +231,10 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               )}
             </div>
 
-            {/* Documents */}
+            {/* All Documents */}
             <div className="border-t border-border/30 py-2">
               <p className="px-3 mb-1 text-[9px] font-sans font-semibold uppercase tracking-widest text-muted-foreground/50">
-                Documents
+                All Documents
               </p>
               {isLoading ? (
                 <div className="px-3 space-y-2 py-2">

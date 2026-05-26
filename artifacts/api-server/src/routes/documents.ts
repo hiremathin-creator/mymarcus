@@ -250,9 +250,10 @@ router.post("/mentors/:id/ingest/file", upload.single("file"), async (req, res):
       if (mime === "application/pdf" || ext === "pdf") {
         const pdfParse: (buf: Buffer) => Promise<{ text: string }> = _require("pdf-parse");
         const result = await pdfParse(file.buffer);
-        content = result.text;
+        // Strip null bytes and other PostgreSQL-incompatible control chars
+        content = result.text.replace(/\0/g, "").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
       } else {
-        content = file.buffer.toString("utf-8");
+        content = file.buffer.toString("utf-8").replace(/\0/g, "");
       }
 
       if (!content.trim()) throw new Error("Could not extract text from file");

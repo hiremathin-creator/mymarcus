@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { useLocation, Link } from "wouter";
+import { useLocation, useSearch, Link } from "wouter";
 import {
   useListDocuments,
   useListConversations,
@@ -14,10 +14,10 @@ import {
   ArrowRight, FileText, Youtube, Loader2, Trash2,
   MessageSquare, CalendarDays, CheckCircle2, XCircle,
   Clock, Upload, BookOpen, Newspaper, MoreHorizontal,
+  User, Globe, ChevronLeft,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -31,6 +31,8 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { useFolders } from "@/hooks/use-folders";
+import { useDocumentFolders } from "@/hooks/use-document-folders";
 
 const WORKSPACE_MENTOR_ID = 1;
 
@@ -78,13 +80,208 @@ const CATEGORIES: { id: Category; label: string; description: string; icon: Reac
   },
 ];
 
-function YouTubeUpload({ onDone }: { onDone: () => void }) {
+function getSourceGroup(sourceType: string): "youtube" | "urls" | "documents" {
+  if (sourceType === "youtube") return "youtube";
+  if (sourceType === "url") return "urls";
+  return "documents";
+}
+
+function getStatusIcon(status: string) {
+  switch (status) {
+    case "processing": return <Loader2 className="h-3 w-3 animate-spin text-amber-500 shrink-0" />;
+    case "ready": return <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />;
+    case "failed": return <XCircle className="h-3 w-3 text-destructive shrink-0" />;
+    default: return null;
+  }
+}
+
+function FolderPicker({
+  docCount,
+  onAssign,
+  onSkip,
+}: {
+  docCount: number;
+  onAssign: (folderId: string) => void;
+  onSkip: () => void;
+}) {
+  const { folders } = useFolders();
+
+  return (
+    <div className="space-y-6 py-2">
+      <div className="text-center space-y-2">
+        <div className="flex items-center justify-center">
+          <div className="h-12 w-12 rounded-full bg-emerald-500/10 flex items-center justify-center">
+            <CheckCircle2 className="h-6 w-6 text-emerald-500" />
+          </div>
+        </div>
+        <p className="font-serif text-lg text-foreground">Added to knowledge base!</p>
+        <p className="text-sm font-sans text-muted-foreground">
+          {docCount} item{docCount !== 1 ? "s" : ""} queued for indexing.
+        </p>
+      </div>
+
+      <div className="space-y-3">
+        <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground text-center">
+          Assign to a person (optional)
+        </p>
+        <div className="flex flex-wrap gap-2 justify-center">
+          {folders.map(f => (
+            <button
+              key={f.id}
+              onClick={() => onAssign(f.id)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border/50 bg-card/50 hover:bg-accent/60 hover:border-primary/40 transition-all text-xs font-sans text-foreground/80"
+            >
+              <User className="h-3 w-3 text-primary/60" />
+              {f.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex justify-center">
+        <button
+          onClick={onSkip}
+          className="text-xs text-muted-foreground hover:text-foreground transition-colors underline underline-offset-2"
+        >
+          Skip — don't assign
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface DocItem {
+  id: number;
+  title: string;
+  sourceType: string;
+  status: string;
+  url?: string | null;
+}
+
+function FolderView({
+  folderId,
+  documents,
+  folderDocIds,
+  folderName,
+  onAddContent,
+}: {
+  folderId: string;
+  documents: DocItem[];
+  folderDocIds: Set<number>;
+  folderName: string;
+  onAddContent: () => void;
+}) {
+  const [, setLocation] = useLocation();
+
+  const folderDocs = documents.filter(d => folderDocIds.has(d.id));
+
+  const groups: { key: string; label: string; icon: React.ReactNode; color: string; docs: DocItem[] }[] = [
+    {
+      key: "youtube",
+      label: "YouTube",
+      icon: <Youtube className="h-3.5 w-3.5" />,
+      color: "text-red-400",
+      docs: folderDocs.filter(d => getSourceGroup(d.sourceType) === "youtube"),
+    },
+    {
+      key: "urls",
+      label: "Articles & URLs",
+      icon: <Globe className="h-3.5 w-3.5" />,
+      color: "text-blue-400",
+      docs: folderDocs.filter(d => getSourceGroup(d.sourceType) === "urls"),
+    },
+    {
+      key: "documents",
+      label: "Documents",
+      icon: <FileText className="h-3.5 w-3.5" />,
+      color: "text-amber-400",
+      docs: folderDocs.filter(d => getSourceGroup(d.sourceType) === "documents"),
+    },
+  ].filter(g => g.docs.length > 0);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+      className="max-w-4xl mx-auto w-full px-4 pb-12"
+    >
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setLocation("/")}
+            className="flex items-center gap-1 text-xs font-sans text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+            All
+          </button>
+          <div className="h-4 w-px bg-border/40" />
+          <div className="flex items-center gap-2">
+            <User className="h-4 w-4 text-primary/60" />
+            <h2 className="font-serif text-xl text-foreground">{folderName}</h2>
+          </div>
+          {folderDocs.length > 0 && (
+            <span className="text-xs font-sans text-muted-foreground">
+              {folderDocs.length} item{folderDocs.length !== 1 ? "s" : ""}
+            </span>
+          )}
+        </div>
+        <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5" onClick={onAddContent}>
+          <Upload className="h-3.5 w-3.5" />
+          Add content
+        </Button>
+      </div>
+
+      {folderDocs.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
+          <User className="h-10 w-10 text-muted-foreground/30" />
+          <p className="font-sans text-sm text-muted-foreground">No content assigned to {folderName} yet.</p>
+          <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5 mt-2" onClick={onAddContent}>
+            <Upload className="h-3.5 w-3.5" />
+            Add content
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-8">
+          {groups.map(group => (
+            <div key={group.key}>
+              <div className="flex items-center gap-2 mb-3">
+                <span className={group.color}>{group.icon}</span>
+                <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
+                  {group.label}
+                </p>
+                <span className="text-xs text-muted-foreground/50">({group.docs.length})</span>
+              </div>
+              <div className="space-y-1.5">
+                {group.docs.map(doc => (
+                  <div
+                    key={doc.id}
+                    className="flex items-center gap-3 px-3 py-2.5 bg-card/40 border border-border/30 rounded-lg hover:bg-card/60 transition-colors"
+                  >
+                    <span className={`shrink-0 ${group.color}`}>{group.icon}</span>
+                    <span className="flex-1 min-w-0 text-sm font-sans text-foreground/90 truncate">
+                      {doc.title}
+                    </span>
+                    {getStatusIcon(doc.status)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const ingestYoutube = useIngestYoutube();
   const [bulkInput, setBulkInput] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [running, setRunning] = useState(false);
+  const collectedIds = useRef<number[]>([]);
 
   const validUrls = extractUrls(bulkInput).filter(isYoutubeUrl);
   const allDone = jobs.length > 0 && !running;
@@ -96,6 +293,7 @@ function YouTubeUpload({ onDone }: { onDone: () => void }) {
     const initial: Job[] = validUrls.map(url => ({ url, status: "pending" }));
     setJobs(initial);
     setRunning(true);
+    collectedIds.current = [];
 
     const updateJob = (url: string, patch: Partial<Job>) =>
       setJobs(prev => prev.map(j => j.url === url ? { ...j, ...patch } : j));
@@ -107,7 +305,11 @@ function YouTubeUpload({ onDone }: { onDone: () => void }) {
           ingestYoutube.mutate(
             { id: WORKSPACE_MENTOR_ID, data: { url, title: undefined } },
             {
-              onSuccess: () => { updateJob(url, { status: "done" }); resolve(); },
+              onSuccess: (data) => {
+                updateJob(url, { status: "done" });
+                collectedIds.current.push((data as { id: number }).id);
+                resolve();
+              },
               onError: (err) => { updateJob(url, { status: "failed", error: String(err) }); reject(err); },
             }
           );
@@ -155,7 +357,9 @@ function YouTubeUpload({ onDone }: { onDone: () => void }) {
 
       <div className="flex justify-end gap-2">
         {allDone && doneCount > 0 && (
-          <Button variant="outline" size="sm" onClick={onDone}>Done</Button>
+          <Button variant="outline" size="sm" onClick={() => onDone(collectedIds.current)}>
+            Next →
+          </Button>
         )}
         <Button onClick={handleStart} disabled={running || validUrls.length === 0}>
           {running ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Processing…</> : <><Youtube className="mr-2 h-4 w-4" />Extract Transcripts</>}
@@ -165,7 +369,7 @@ function YouTubeUpload({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ContentUpload({ category, onDone }: { category: Exclude<Category, "youtube">; onDone: () => void }) {
+function ContentUpload({ category, onDone }: { category: Exclude<Category, "youtube">; onDone: (docIds: number[]) => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const ingestText = useIngestText();
@@ -184,10 +388,10 @@ function ContentUpload({ category, onDone }: { category: Exclude<Category, "yout
     ingestText.mutate(
       { id: WORKSPACE_MENTOR_ID, data: { title: textTitle.trim(), content: textContent.trim() } },
       {
-        onSuccess: () => {
+        onSuccess: (data) => {
           invalidate();
           toast({ title: "Text queued", description: "Your content is being indexed." });
-          onDone();
+          onDone([(data as { id: number }).id]);
         },
         onError: () => toast({ variant: "destructive", title: "Failed", description: "Could not process the text." }),
       }
@@ -207,9 +411,10 @@ function ContentUpload({ category, onDone }: { category: Exclude<Category, "yout
         body: formData,
       });
       if (!res.ok) throw new Error(await res.text());
+      const doc = await res.json() as { id: number };
       invalidate();
       toast({ title: "File queued", description: `${file.name} is being processed.` });
-      onDone();
+      onDone([doc.id]);
     } catch (err) {
       toast({ variant: "destructive", title: "Upload failed", description: String(err) });
     } finally {
@@ -299,12 +504,20 @@ function ContentUpload({ category, onDone }: { category: Exclude<Category, "yout
 
 export default function Home() {
   const [, setLocation] = useLocation();
+  const search = useSearch();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [question, setQuestion] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [openCategory, setOpenCategory] = useState<Category | null>(null);
+  const [pendingDocIds, setPendingDocIds] = useState<number[] | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const { folders } = useFolders();
+  const { assignToFolder, getDocIdsForFolder } = useDocumentFolders();
+
+  const activeFolderId = new URLSearchParams(search).get("folder");
+  const activeFolder = folders.find(f => f.id === activeFolderId);
 
   const { data: documents, isLoading: docsLoading } = useListDocuments(WORKSPACE_MENTOR_ID, {
     query: { queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) }
@@ -315,7 +528,6 @@ export default function Home() {
   });
 
   const deleteConversation = useDeleteConversation();
-
   const hasDocuments = documents && documents.length > 0;
 
   const handleAsk = async () => {
@@ -329,7 +541,7 @@ export default function Home() {
         body: JSON.stringify({ title: q }),
       });
       if (!res.ok) throw new Error("Failed");
-      const conv = await res.json();
+      const conv = await res.json() as { id: number };
       setLocation(`/conversations/${conv.id}?q=${encodeURIComponent(q)}`);
     } catch {
       toast({ variant: "destructive", title: "Error", description: "Could not start the session." });
@@ -350,7 +562,27 @@ export default function Home() {
     });
   };
 
+  const handleUploadDone = (docIds: number[]) => {
+    setOpenCategory(null);
+    if (docIds.length > 0) {
+      setPendingDocIds(docIds);
+    }
+  };
+
+  const handleFolderAssign = (folderId: string) => {
+    if (pendingDocIds && pendingDocIds.length > 0) {
+      assignToFolder(pendingDocIds, folderId);
+      toast({ title: "Assigned", description: `Content added to ${folders.find(f => f.id === folderId)?.name ?? folderId}.` });
+    }
+    setPendingDocIds(null);
+  };
+
+  const handleFolderSkip = () => setPendingDocIds(null);
+
+  const closeDialog = () => { setOpenCategory(null); setPendingDocIds(null); };
+
   const activeCategory = CATEGORIES.find(c => c.id === openCategory);
+  const dialogOpen = openCategory !== null || pendingDocIds !== null;
 
   return (
     <div className="flex flex-col min-h-[calc(100vh-57px)]">
@@ -364,7 +596,7 @@ export default function Home() {
         >
           <div className="space-y-2">
             <h1 className="text-4xl md:text-5xl font-serif text-foreground tracking-tight">
-              Ask your knowledge base
+              {activeFolder ? `Ask about ${activeFolder.name}` : "Ask your knowledge base"}
             </h1>
             <p className="text-muted-foreground font-sans text-sm md:text-base">
               {hasDocuments
@@ -399,34 +631,53 @@ export default function Home() {
         </motion.div>
       </div>
 
-      {/* 4 Category Boxes */}
-      <div className="max-w-4xl mx-auto w-full px-4 pb-12">
-        <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
-          Add to knowledge base
-        </p>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {CATEGORIES.map(cat => (
-            <motion.button
-              key={cat.id}
-              onClick={() => setOpenCategory(cat.id)}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              className={`group flex flex-col items-start gap-3 p-5 rounded-xl border border-border/40 bg-card/40 text-left transition-all cursor-pointer ${cat.color}`}
-            >
-              <div className="text-muted-foreground group-hover:scale-105 transition-transform">
-                {cat.icon}
-              </div>
-              <div>
-                <p className="font-serif text-sm font-medium text-foreground">{cat.label}</p>
-                <p className="font-sans text-xs text-muted-foreground mt-0.5 leading-snug">{cat.description}</p>
-              </div>
-            </motion.button>
-          ))}
-        </div>
-      </div>
+      {/* Folder view or Category boxes */}
+      <AnimatePresence mode="wait">
+        {activeFolderId && activeFolder ? (
+          <FolderView
+            key={activeFolderId}
+            folderId={activeFolderId}
+            folderName={activeFolder.name}
+            documents={(documents ?? []) as DocItem[]}
+            folderDocIds={getDocIdsForFolder(activeFolderId)}
+            onAddContent={() => setOpenCategory("others")}
+          />
+        ) : (
+          <motion.div
+            key="categories"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="max-w-4xl mx-auto w-full px-4 pb-12"
+          >
+            <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
+              Add to knowledge base
+            </p>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {CATEGORIES.map(cat => (
+                <motion.button
+                  key={cat.id}
+                  onClick={() => setOpenCategory(cat.id)}
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  className={`group flex flex-col items-start gap-3 p-5 rounded-xl border border-border/40 bg-card/40 text-left transition-all cursor-pointer ${cat.color}`}
+                >
+                  <div className="text-muted-foreground group-hover:scale-105 transition-transform">
+                    {cat.icon}
+                  </div>
+                  <div>
+                    <p className="font-serif text-sm font-medium text-foreground">{cat.label}</p>
+                    <p className="font-sans text-xs text-muted-foreground mt-0.5 leading-snug">{cat.description}</p>
+                  </div>
+                </motion.button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Sessions */}
-      {(convsLoading || (conversations && conversations.length > 0)) && (
+      {!activeFolderId && (convsLoading || (conversations && conversations.length > 0)) && (
         <div className="border-t border-border/40 bg-card/10">
           <div className="max-w-4xl mx-auto px-4 py-8">
             <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
@@ -486,34 +737,52 @@ export default function Home() {
         </div>
       )}
 
-      {/* Upload Dialog */}
-      <Dialog open={openCategory !== null} onOpenChange={(open) => { if (!open) setOpenCategory(null); }}>
+      {/* Upload / Folder Picker Dialog */}
+      <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) closeDialog(); }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <div className="flex items-center gap-3 mb-1">
-              {activeCategory && (
-                <span className="text-muted-foreground">{activeCategory.icon}</span>
-              )}
-              <DialogTitle className="font-serif text-xl">
-                Add to {activeCategory?.label}
-              </DialogTitle>
-            </div>
-            <DialogDescription className="font-sans text-sm">
-              {activeCategory?.description}
-            </DialogDescription>
+            {pendingDocIds !== null ? (
+              <>
+                <DialogTitle className="font-serif text-xl">Assign to folder</DialogTitle>
+                <DialogDescription className="font-sans text-sm">
+                  Choose which person this content belongs to.
+                </DialogDescription>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-3 mb-1">
+                  {activeCategory && (
+                    <span className="text-muted-foreground">{activeCategory.icon}</span>
+                  )}
+                  <DialogTitle className="font-serif text-xl">
+                    Add to {activeCategory?.label}
+                  </DialogTitle>
+                </div>
+                <DialogDescription className="font-sans text-sm">
+                  {activeCategory?.description}
+                </DialogDescription>
+              </>
+            )}
           </DialogHeader>
 
           <AnimatePresence mode="wait">
-            {openCategory === "youtube" && (
+            {pendingDocIds !== null ? (
+              <motion.div key="folder-picker" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+                <FolderPicker
+                  docCount={pendingDocIds.length}
+                  onAssign={handleFolderAssign}
+                  onSkip={handleFolderSkip}
+                />
+              </motion.div>
+            ) : openCategory === "youtube" ? (
               <motion.div key="youtube" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                <YouTubeUpload onDone={() => setOpenCategory(null)} />
+                <YouTubeUpload onDone={handleUploadDone} />
               </motion.div>
-            )}
-            {openCategory && openCategory !== "youtube" && (
+            ) : openCategory !== null ? (
               <motion.div key={openCategory} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                <ContentUpload category={openCategory} onDone={() => setOpenCategory(null)} />
+                <ContentUpload category={openCategory} onDone={handleUploadDone} />
               </motion.div>
-            )}
+            ) : null}
           </AnimatePresence>
         </DialogContent>
       </Dialog>
