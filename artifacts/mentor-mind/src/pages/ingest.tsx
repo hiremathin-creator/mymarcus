@@ -11,7 +11,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Link } from "wouter";
-import { ArrowLeft, FileText, Globe, Youtube, Loader2 } from "lucide-react";
+import { ArrowLeft, FileText, Globe, Youtube, Loader2, CheckCircle2, XCircle, Clock } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,10 +39,24 @@ const urlSchema = z.object({
   url: z.string().url("Please enter a valid URL"),
 });
 
-const youtubeSchema = z.object({
-  title: z.string().optional(),
-  url: z.string().url("Please enter a valid YouTube URL"),
-});
+function isYoutubeUrl(raw: string): boolean {
+  return /(?:youtube\.com\/watch|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)/i.test(raw);
+}
+
+function extractUrls(text: string): string[] {
+  return text
+    .split(/[\n,]+/)
+    .map(s => s.trim())
+    .filter(s => s.length > 0);
+}
+
+type JobStatus = "pending" | "processing" | "done" | "failed";
+
+interface Job {
+  url: string;
+  status: JobStatus;
+  error?: string;
+}
 
 export default function Ingest() {
   const [, setLocation] = useLocation();
@@ -52,6 +66,11 @@ export default function Ingest() {
   const ingestText = useIngestText();
   const ingestUrl = useIngestUrl();
   const ingestYoutube = useIngestYoutube();
+
+  // Bulk YouTube state
+  const [bulkInput, setBulkInput] = useState("");
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [bulkRunning, setBulkRunning] = useState(false);
 
   const handleSuccess = (source: string) => {
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
@@ -80,11 +99,6 @@ export default function Ingest() {
     defaultValues: { title: "", url: "" },
   });
 
-  const youtubeForm = useForm<z.infer<typeof youtubeSchema>>({
-    resolver: zodResolver(youtubeSchema),
-    defaultValues: { title: "", url: "" },
-  });
-
   const onTextSubmit = (data: z.infer<typeof textSchema>) => {
     ingestText.mutate(
       { id: WORKSPACE_MENTOR_ID, data: { title: data.title, content: data.content } },
@@ -99,12 +113,47 @@ export default function Ingest() {
     );
   };
 
-  const onYoutubeSubmit = (data: z.infer<typeof youtubeSchema>) => {
-    ingestYoutube.mutate(
-      { id: WORKSPACE_MENTOR_ID, data: { url: data.url, title: data.title } },
-      { onSuccess: () => handleSuccess("YouTube transcript"), onError: handleError }
+  const handleBulkYoutube = async () => {
+    const urls = extractUrls(bulkInput).filter(isYoutubeUrl);
+    if (urls.length === 0) {
+      toast({ variant: "destructive", title: "No YouTube links found", description: "Paste at least one YouTube URL." });
+      return;
+    }
+
+    const initialJobs: Job[] = urls.map(url => ({ url, status: "pending" }));
+    setJobs(initialJobs);
+    setBulkRunning(true);
+
+    const updateJob = (url: string, patch: Partial<Job>) => {
+      setJobs(prev => prev.map(j => j.url === url ? { ...j, ...patch } : j));
+    };
+
+    await Promise.all(
+      urls.map(async (url) => {
+        updateJob(url, { status: "processing" });
+        try {
+          await new Promise<void>((resolve, reject) => {
+            ingestYoutube.mutate(
+              { id: WORKSPACE_MENTOR_ID, data: { url, title: undefined } },
+              {
+                onSuccess: () => { updateJob(url, { status: "done" }); resolve(); },
+                onError: (err) => { updateJob(url, { status: "failed", error: String(err) }); reject(err); },
+              }
+            );
+          });
+        } catch {
+          // error already captured above
+        }
+      })
     );
+
+    setBulkRunning(false);
+    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
   };
+
+  const doneCount = jobs.filter(j => j.status === "done").length;
+  const failedCount = jobs.filter(j => j.status === "failed").length;
+  const allDone = jobs.length > 0 && !bulkRunning;
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-10 space-y-8">
@@ -119,69 +168,94 @@ export default function Ingest() {
         </p>
       </div>
 
-      <Tabs defaultValue="text" className="w-full">
+      <Tabs defaultValue="youtube" className="w-full">
         <TabsList className="grid grid-cols-3 h-11 bg-card border border-border/50 font-sans p-1">
-          <TabsTrigger value="text" className="data-[state=active]:bg-background text-xs">
-            <FileText className="mr-1.5 h-3.5 w-3.5" /> Text
+          <TabsTrigger value="youtube" className="data-[state=active]:bg-background text-xs">
+            <Youtube className="mr-1.5 h-3.5 w-3.5" /> YouTube
           </TabsTrigger>
           <TabsTrigger value="url" className="data-[state=active]:bg-background text-xs">
             <Globe className="mr-1.5 h-3.5 w-3.5" /> Web Article
           </TabsTrigger>
-          <TabsTrigger value="youtube" className="data-[state=active]:bg-background text-xs">
-            <Youtube className="mr-1.5 h-3.5 w-3.5" /> YouTube
+          <TabsTrigger value="text" className="data-[state=active]:bg-background text-xs">
+            <FileText className="mr-1.5 h-3.5 w-3.5" /> Text
           </TabsTrigger>
         </TabsList>
 
         <div className="mt-5 border border-border/40 rounded-xl bg-card/30 p-6 md:p-8">
-          <TabsContent value="text" className="mt-0">
+
+          {/* ── YouTube bulk ── */}
+          <TabsContent value="youtube" className="mt-0">
             <div className="space-y-2 mb-6">
-              <h2 className="font-serif text-lg">Paste Text</h2>
+              <h2 className="font-serif text-lg">YouTube Transcripts</h2>
               <p className="font-sans text-sm text-muted-foreground">
-                Paste raw text — books, letters, speeches, notes, transcripts.
+                Paste one or more YouTube URLs — one per line. All transcripts will be extracted and indexed automatically.
               </p>
             </div>
-            <Form {...textForm}>
-              <form onSubmit={textForm.handleSubmit(onTextSubmit)} className="space-y-5 font-sans">
-                <FormField
-                  control={textForm.control}
-                  name="title"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="text-sm">Document Title</FormLabel>
-                      <FormControl>
-                        <Input placeholder="e.g. Meditations — Book I" className="bg-background/50 border-border/50" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
+
+            <div className="space-y-4 font-sans">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">YouTube URLs</label>
+                <Textarea
+                  placeholder={"https://youtube.com/watch?v=…\nhttps://youtu.be/…\nhttps://youtube.com/watch?v=…"}
+                  className="min-h-[180px] bg-background/50 border-border/50 resize-y font-mono text-sm placeholder:font-sans"
+                  value={bulkInput}
+                  onChange={e => setBulkInput(e.target.value)}
+                  disabled={bulkRunning}
                 />
-                <FormField
-                  control={textForm.control}
-                  name="content"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className="text-sm">Content</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          placeholder="Paste the source text here…"
-                          className="min-h-[280px] bg-background/50 border-border/50 resize-y font-mono text-sm"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
+                <p className="text-xs text-muted-foreground">
+                  {extractUrls(bulkInput).filter(isYoutubeUrl).length} valid YouTube link(s) detected
+                </p>
+              </div>
+
+              <div className="flex justify-end">
+                <Button onClick={handleBulkYoutube} disabled={bulkRunning || extractUrls(bulkInput).filter(isYoutubeUrl).length === 0}>
+                  {bulkRunning
+                    ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing…</>
+                    : <><Youtube className="mr-2 h-4 w-4" /> Extract Transcripts</>
+                  }
+                </Button>
+              </div>
+
+              {/* Progress list */}
+              {jobs.length > 0 && (
+                <div className="mt-2 space-y-2">
+                  {allDone && (
+                    <p className="text-sm font-medium text-foreground mb-3">
+                      {doneCount} of {jobs.length} transcripts queued
+                      {failedCount > 0 && <span className="text-destructive ml-2">({failedCount} failed)</span>}
+                    </p>
                   )}
-                />
-                <div className="flex justify-end pt-1">
-                  <Button type="submit" disabled={ingestText.isPending}>
-                    {ingestText.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
-                    Process Text
-                  </Button>
+                  <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                    {jobs.map(job => (
+                      <div key={job.url} className="flex items-start gap-2.5 text-sm rounded-lg border border-border/30 bg-background/40 px-3 py-2">
+                        <span className="mt-0.5 shrink-0">
+                          {job.status === "pending" && <Clock className="h-4 w-4 text-muted-foreground" />}
+                          {job.status === "processing" && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
+                          {job.status === "done" && <CheckCircle2 className="h-4 w-4 text-green-500" />}
+                          {job.status === "failed" && <XCircle className="h-4 w-4 text-destructive" />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-mono text-xs text-muted-foreground">{job.url}</p>
+                          {job.status === "failed" && job.error && (
+                            <p className="text-xs text-destructive mt-0.5">{job.error}</p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {allDone && doneCount > 0 && (
+                    <div className="flex justify-end pt-1">
+                      <Button variant="outline" size="sm" onClick={() => setLocation("/")}>
+                        Go to Knowledge Base
+                      </Button>
+                    </div>
+                  )}
                 </div>
-              </form>
-            </Form>
+              )}
+            </div>
           </TabsContent>
 
+          {/* ── Web Article ── */}
           <TabsContent value="url" className="mt-0">
             <div className="space-y-2 mb-6">
               <h2 className="font-serif text-lg">Web Article</h2>
@@ -227,45 +301,50 @@ export default function Ingest() {
             </Form>
           </TabsContent>
 
-          <TabsContent value="youtube" className="mt-0">
+          {/* ── Text ── */}
+          <TabsContent value="text" className="mt-0">
             <div className="space-y-2 mb-6">
-              <h2 className="font-serif text-lg">YouTube Transcript</h2>
+              <h2 className="font-serif text-lg">Paste Text</h2>
               <p className="font-sans text-sm text-muted-foreground">
-                Extract the transcript from a YouTube video (requires closed captions).
+                Paste raw text — books, letters, speeches, notes, transcripts.
               </p>
             </div>
-            <Form {...youtubeForm}>
-              <form onSubmit={youtubeForm.handleSubmit(onYoutubeSubmit)} className="space-y-5 font-sans">
+            <Form {...textForm}>
+              <form onSubmit={textForm.handleSubmit(onTextSubmit)} className="space-y-5 font-sans">
                 <FormField
-                  control={youtubeForm.control}
-                  name="url"
+                  control={textForm.control}
+                  name="title"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-sm">YouTube URL</FormLabel>
+                      <FormLabel className="text-sm">Document Title</FormLabel>
                       <FormControl>
-                        <Input type="url" placeholder="https://youtube.com/watch?v=…" className="bg-background/50 border-border/50" {...field} />
+                        <Input placeholder="e.g. Meditations — Book I" className="bg-background/50 border-border/50" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
                 <FormField
-                  control={youtubeForm.control}
-                  name="title"
+                  control={textForm.control}
+                  name="content"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-sm">Custom Title <span className="text-muted-foreground font-normal">(optional)</span></FormLabel>
+                      <FormLabel className="text-sm">Content</FormLabel>
                       <FormControl>
-                        <Input placeholder="Leave blank to use video title" className="bg-background/50 border-border/50" {...field} />
+                        <Textarea
+                          placeholder="Paste the source text here…"
+                          className="min-h-[280px] bg-background/50 border-border/50 resize-y font-mono text-sm"
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
                 <div className="flex justify-end pt-1">
-                  <Button type="submit" disabled={ingestYoutube.isPending}>
-                    {ingestYoutube.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Youtube className="mr-2 h-4 w-4" />}
-                    Extract Transcript
+                  <Button type="submit" disabled={ingestText.isPending}>
+                    {ingestText.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
+                    Process Text
                   </Button>
                 </div>
               </form>
