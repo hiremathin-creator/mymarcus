@@ -1,24 +1,36 @@
-import { useState, useRef, useEffect } from "react";
-import { ChevronRight, ChevronDown, Folder, FolderOpen, Plus, Pencil, Trash2, X } from "lucide-react";
+import { Globe, Youtube, FileText, X, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useFolders, type Folder as FolderType } from "@/hooks/use-folders";
 import { cn } from "@/lib/utils";
+import { useListDocuments, getListDocumentsQueryKey } from "@workspace/api-client-react";
+
+const WORKSPACE_MENTOR_ID = 1;
 
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-export function Sidebar({ isOpen, onClose }: SidebarProps) {
-  const { getRootFolders, getChildFolders, addFolder, renameFolder, deleteFolder } = useFolders();
-  const [addingRoot, setAddingRoot] = useState(false);
-  const [newRootName, setNewRootName] = useState("");
+function getSourceIcon(type: string) {
+  switch (type) {
+    case "url": return <Globe className="h-3.5 w-3.5 shrink-0" />;
+    case "youtube": return <Youtube className="h-3.5 w-3.5 shrink-0" />;
+    default: return <FileText className="h-3.5 w-3.5 shrink-0" />;
+  }
+}
 
-  const handleAddRoot = () => {
-    if (newRootName.trim()) addFolder(newRootName.trim(), null);
-    setNewRootName("");
-    setAddingRoot(false);
-  };
+function getStatusIcon(status: string) {
+  switch (status) {
+    case "processing": return <Loader2 className="h-3 w-3 animate-spin text-amber-500 shrink-0" />;
+    case "ready": return <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />;
+    case "failed": return <AlertCircle className="h-3 w-3 text-destructive shrink-0" />;
+    default: return null;
+  }
+}
+
+export function Sidebar({ isOpen, onClose }: SidebarProps) {
+  const { data: documents, isLoading } = useListDocuments(WORKSPACE_MENTOR_ID, {
+    query: { queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) }
+  });
 
   return (
     <aside
@@ -44,199 +56,49 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           </div>
 
           <div className="flex-1 overflow-y-auto py-2 min-h-0">
-            {getRootFolders().map(folder => (
-              <FolderItem
-                key={folder.id}
-                folder={folder}
-                level={0}
-                getChildren={getChildFolders}
-                onRename={renameFolder}
-                onDelete={deleteFolder}
-                onAddChild={(parentId, name) => addFolder(name, parentId)}
-              />
-            ))}
-
-            <div className="px-2 mt-1">
-              {addingRoot ? (
-                <div className="flex items-center gap-1.5 px-2 py-1">
-                  <Folder className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                  <input
-                    autoFocus
-                    value={newRootName}
-                    onChange={e => setNewRootName(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === "Enter") handleAddRoot();
-                      if (e.key === "Escape") { setAddingRoot(false); setNewRootName(""); }
-                    }}
-                    onBlur={handleAddRoot}
-                    placeholder="Folder name…"
-                    className="flex-1 bg-transparent border-b border-primary/60 text-xs font-sans outline-none text-foreground placeholder:text-muted-foreground/50 pb-0.5"
-                  />
-                </div>
-              ) : (
-                <button
-                  onClick={() => setAddingRoot(true)}
-                  className="flex items-center gap-1.5 px-2 py-1.5 w-full text-left rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span className="text-xs font-sans">New folder</span>
-                </button>
-              )}
-            </div>
+            {isLoading ? (
+              <div className="px-3 py-4 space-y-2">
+                {[1, 2, 3].map(i => (
+                  <div key={i} className="h-8 bg-accent/30 rounded-md animate-pulse" />
+                ))}
+              </div>
+            ) : !documents || documents.length === 0 ? (
+              <div className="px-4 py-6 text-center">
+                <FileText className="h-6 w-6 text-muted-foreground/40 mx-auto mb-2" />
+                <p className="text-xs font-sans text-muted-foreground/60 leading-relaxed">
+                  No documents yet.<br />Add content from the home page.
+                </p>
+              </div>
+            ) : (
+              <div className="px-2 space-y-0.5">
+                {documents.map(doc => (
+                  <div
+                    key={doc.id}
+                    className="flex items-center gap-2 px-2 py-[6px] rounded-md hover:bg-accent/50 transition-colors group"
+                    title={doc.title}
+                  >
+                    <span className="text-muted-foreground/60 group-hover:text-muted-foreground transition-colors">
+                      {getSourceIcon(doc.sourceType)}
+                    </span>
+                    <span className="flex-1 min-w-0 text-xs font-sans text-foreground/80 truncate">
+                      {doc.title}
+                    </span>
+                    {getStatusIcon(doc.status)}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
+
+          {documents && documents.length > 0 && (
+            <div className="px-3 py-2 border-t border-border/30 shrink-0">
+              <p className="text-[10px] font-sans text-muted-foreground/60">
+                {documents.filter(d => d.status === "ready").length} of {documents.length} ready
+              </p>
+            </div>
+          )}
         </>
       )}
     </aside>
-  );
-}
-
-interface FolderItemProps {
-  folder: FolderType;
-  level: number;
-  getChildren: (id: string) => FolderType[];
-  onRename: (id: string, name: string) => void;
-  onDelete: (id: string) => void;
-  onAddChild: (parentId: string, name: string) => void;
-}
-
-function FolderItem({ folder, level, getChildren, onRename, onDelete, onAddChild }: FolderItemProps) {
-  const [expanded, setExpanded] = useState(true);
-  const [hovered, setHovered] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [editName, setEditName] = useState(folder.name);
-  const [addingChild, setAddingChild] = useState(false);
-  const [childName, setChildName] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const children = getChildren(folder.id);
-
-  useEffect(() => {
-    if (editing) inputRef.current?.select();
-  }, [editing]);
-
-  const saveEdit = () => {
-    const trimmed = editName.trim();
-    if (trimmed && trimmed !== folder.name) onRename(folder.id, trimmed);
-    else setEditName(folder.name);
-    setEditing(false);
-  };
-
-  const saveChild = () => {
-    if (childName.trim()) {
-      onAddChild(folder.id, childName.trim());
-      setExpanded(true);
-    }
-    setChildName("");
-    setAddingChild(false);
-  };
-
-  const pl = 8 + level * 14;
-
-  return (
-    <div>
-      <div
-        className="group flex items-center gap-1 py-[5px] mx-1 rounded-md hover:bg-accent/50 transition-colors cursor-default select-none"
-        style={{ paddingLeft: pl, paddingRight: 4 }}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-      >
-        <button
-          className="shrink-0 text-muted-foreground hover:text-foreground transition-colors"
-          onClick={() => setExpanded(e => !e)}
-        >
-          {expanded
-            ? <ChevronDown className="h-3 w-3" />
-            : <ChevronRight className="h-3 w-3" />}
-        </button>
-
-        {expanded
-          ? <FolderOpen className="h-3.5 w-3.5 text-primary/60 shrink-0" />
-          : <Folder className="h-3.5 w-3.5 text-muted-foreground/70 shrink-0" />}
-
-        {editing ? (
-          <input
-            ref={inputRef}
-            value={editName}
-            onChange={e => setEditName(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === "Enter") saveEdit();
-              if (e.key === "Escape") { setEditName(folder.name); setEditing(false); }
-            }}
-            onBlur={saveEdit}
-            className="flex-1 min-w-0 bg-transparent border-b border-primary/60 text-xs font-sans outline-none text-foreground pb-0.5"
-          />
-        ) : (
-          <span
-            className="flex-1 min-w-0 truncate text-xs font-sans text-foreground/80"
-            onDoubleClick={() => setEditing(true)}
-          >
-            {folder.name}
-          </span>
-        )}
-
-        {hovered && !editing && (
-          <div className="flex items-center gap-0.5 shrink-0 ml-auto">
-            <button
-              onClick={e => { e.stopPropagation(); setAddingChild(true); setExpanded(true); }}
-              className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-              title="Add subfolder"
-            >
-              <Plus className="h-3 w-3" />
-            </button>
-            <button
-              onClick={e => { e.stopPropagation(); setEditing(true); }}
-              className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-              title="Rename"
-            >
-              <Pencil className="h-3 w-3" />
-            </button>
-            <button
-              onClick={e => { e.stopPropagation(); onDelete(folder.id); }}
-              className="p-0.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-              title="Delete"
-            >
-              <Trash2 className="h-3 w-3" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {expanded && (
-        <div>
-          {children.map(child => (
-            <FolderItem
-              key={child.id}
-              folder={child}
-              level={level + 1}
-              getChildren={getChildren}
-              onRename={onRename}
-              onDelete={onDelete}
-              onAddChild={onAddChild}
-            />
-          ))}
-
-          {addingChild && (
-            <div
-              className="flex items-center gap-1.5 py-[5px] mx-1"
-              style={{ paddingLeft: pl + 14 + 4, paddingRight: 4 }}
-            >
-              <Folder className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-              <input
-                autoFocus
-                value={childName}
-                onChange={e => setChildName(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === "Enter") saveChild();
-                  if (e.key === "Escape") { setAddingChild(false); setChildName(""); }
-                }}
-                onBlur={saveChild}
-                placeholder="Subfolder name…"
-                className="flex-1 bg-transparent border-b border-primary/60 text-xs font-sans outline-none text-foreground placeholder:text-muted-foreground/50 pb-0.5"
-              />
-            </div>
-          )}
-        </div>
-      )}
-    </div>
   );
 }

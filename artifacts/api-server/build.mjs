@@ -103,6 +103,8 @@ async function buildAll() {
       "@extractus/article-extractor",
       "youtube-transcript",
       "cheerio",
+      "multer",
+      "pdf-parse",
     ],
     plugins: [
       esbuildPluginPino({ transports: [] })

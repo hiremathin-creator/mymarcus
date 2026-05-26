@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq, count } from "drizzle-orm";
-import { db, documentsTable, mentorsTable, documentChunksTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+import { db, documentsTable, mentorsTable } from "@workspace/db";
 import {
   IngestTextParams,
   IngestTextBody,
@@ -13,8 +13,10 @@ import {
 } from "@workspace/api-zod";
 import { processAndChunkDocument, scrapeUrl, scrapeYoutube } from "../lib/ingestion";
 import { logger } from "../lib/logger";
+import multer from "multer";
 
 const router: IRouter = Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
 router.get("/mentors/:id/documents", async (req, res): Promise<void> => {
   const params = ListDocumentsParams.safeParse(req.params);
@@ -79,7 +81,6 @@ router.post("/mentors/:id/documents", async (req, res): Promise<void> => {
 
   res.status(201).json({ ...doc, chunkCount: 0 });
 
-  // Process async
   processAndChunkDocument(doc.id, doc.mentorId, parsed.data.content).catch((err) => {
     logger.error({ err, documentId: doc.id }, "Failed to process text document");
   });
@@ -125,7 +126,6 @@ router.post("/mentors/:id/ingest/url", async (req, res): Promise<void> => {
 
   res.status(201).json({ ...doc, chunkCount: 0 });
 
-  // Scrape and process async
   (async () => {
     try {
       const content = await scrapeUrl(parsed.data.url);
@@ -180,13 +180,84 @@ router.post("/mentors/:id/ingest/youtube", async (req, res): Promise<void> => {
 
   res.status(201).json({ ...doc, chunkCount: 0 });
 
-  // Transcribe and process async
   (async () => {
     try {
       const { content } = await scrapeYoutube(parsed.data.url);
       await processAndChunkDocument(doc.id, doc.mentorId, content);
     } catch (err) {
       logger.error({ err, documentId: doc.id }, "Failed to process YouTube transcript");
+      await db
+        .update(documentsTable)
+        .set({ status: "failed", errorMessage: String(err) })
+        .where(eq(documentsTable.id, doc.id));
+    }
+  })();
+});
+
+router.post("/mentors/:id/ingest/file", upload.single("file"), async (req, res): Promise<void> => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const mentorId = parseInt(rawId, 10);
+  if (isNaN(mentorId)) {
+    res.status(400).json({ error: "Invalid mentor id" });
+    return;
+  }
+
+  const file = req.file;
+  if (!file) {
+    res.status(400).json({ error: "No file uploaded" });
+    return;
+  }
+
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(eq(mentorsTable.id, mentorId));
+
+  if (!mentor) {
+    res.status(404).json({ error: "Mentor not found" });
+    return;
+  }
+
+  const originalName = file.originalname;
+  let title = originalName.replace(/\.[^.]+$/, "").slice(0, 120) || originalName;
+  const rawTitle = req.body?.title;
+  const customTitle = Array.isArray(rawTitle) ? String(rawTitle[0] ?? "").trim() : typeof rawTitle === "string" ? rawTitle.trim() : "";
+  if (customTitle) title = customTitle.slice(0, 120);
+
+  const [doc] = await db
+    .insert(documentsTable)
+    .values({
+      mentorId,
+      title,
+      sourceType: "text",
+      sourceUrl: null,
+      status: "processing",
+      chunkCount: 0,
+    })
+    .returning();
+
+  res.status(201).json({ ...doc, chunkCount: 0 });
+
+  (async () => {
+    try {
+      let content = "";
+      const mime = file.mimetype.toLowerCase();
+      const ext = originalName.split(".").pop()?.toLowerCase() ?? "";
+
+      if (mime === "application/pdf" || ext === "pdf") {
+        // Use internal path to avoid pdf-parse loading test fixtures at import time
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const pdfParse: (buf: Buffer) => Promise<{ text: string }> = (globalThis as any).require("pdf-parse/lib/pdf-parse.js");
+        const result = await pdfParse(file.buffer);
+        content = result.text;
+      } else {
+        content = file.buffer.toString("utf-8");
+      }
+
+      if (!content.trim()) throw new Error("Could not extract text from file");
+      await processAndChunkDocument(doc.id, mentorId, `${title}\n\n${content}`);
+    } catch (err) {
+      logger.error({ err, documentId: doc.id }, "Failed to process uploaded file");
       await db
         .update(documentsTable)
         .set({ status: "failed", errorMessage: String(err) })
