@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
+import { createRequire } from "node:module";
 import { db, documentsTable, mentorsTable } from "@workspace/db";
 import {
   IngestTextParams,
@@ -14,6 +15,8 @@ import {
 import { processAndChunkDocument, scrapeUrl, scrapeYoutube } from "../lib/ingestion";
 import { logger } from "../lib/logger";
 import multer from "multer";
+
+const _require = createRequire(import.meta.url);
 
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
@@ -245,9 +248,7 @@ router.post("/mentors/:id/ingest/file", upload.single("file"), async (req, res):
       const ext = originalName.split(".").pop()?.toLowerCase() ?? "";
 
       if (mime === "application/pdf" || ext === "pdf") {
-        // Use internal path to avoid pdf-parse loading test fixtures at import time
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const pdfParse: (buf: Buffer) => Promise<{ text: string }> = (globalThis as any).require("pdf-parse/lib/pdf-parse.js");
+        const pdfParse: (buf: Buffer) => Promise<{ text: string }> = _require("pdf-parse");
         const result = await pdfParse(file.buffer);
         content = result.text;
       } else {
