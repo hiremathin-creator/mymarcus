@@ -14,7 +14,7 @@ import {
   ArrowRight, FileText, Youtube, Loader2, Trash2,
   MessageSquare, CalendarDays, CheckCircle2, XCircle,
   Clock, Upload, BookOpen, Newspaper, MoreHorizontal,
-  User, Globe, ChevronLeft,
+  User, Globe, ChevronLeft, Users,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -80,6 +80,14 @@ const CATEGORIES: { id: Category; label: string; description: string; icon: Reac
   },
 ];
 
+interface DocItem {
+  id: number;
+  title: string;
+  sourceType: string;
+  status: string;
+  url?: string | null;
+}
+
 function getSourceGroup(sourceType: string): "youtube" | "urls" | "documents" {
   if (sourceType === "youtube") return "youtube";
   if (sourceType === "url") return "urls";
@@ -93,6 +101,229 @@ function getStatusIcon(status: string) {
     case "failed": return <XCircle className="h-3 w-3 text-destructive shrink-0" />;
     default: return null;
   }
+}
+
+const GROUP_META = {
+  youtube: { label: "YouTube", icon: <Youtube className="h-3.5 w-3.5" />, color: "text-red-400" },
+  urls:    { label: "Articles & URLs", icon: <Globe className="h-3.5 w-3.5" />, color: "text-blue-400" },
+  documents: { label: "Documents", icon: <FileText className="h-3.5 w-3.5" />, color: "text-amber-400" },
+} as const;
+
+function ContentGroups({ docs }: { docs: DocItem[] }) {
+  const groups = (["youtube", "urls", "documents"] as const)
+    .map(key => ({ key, ...GROUP_META[key], docs: docs.filter(d => getSourceGroup(d.sourceType) === key) }))
+    .filter(g => g.docs.length > 0);
+
+  if (docs.length === 0) return null;
+
+  return (
+    <div className="space-y-6">
+      {groups.map(group => (
+        <div key={group.key}>
+          <div className="flex items-center gap-2 mb-2">
+            <span className={group.color}>{group.icon}</span>
+            <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
+              {group.label}
+            </p>
+            <span className="text-xs text-muted-foreground/50">({group.docs.length})</span>
+          </div>
+          <div className="space-y-1.5">
+            {group.docs.map(doc => (
+              <div
+                key={doc.id}
+                className="flex items-center gap-3 px-3 py-2.5 bg-card/40 border border-border/30 rounded-lg"
+              >
+                <span className={`shrink-0 ${group.color}`}>{group.icon}</span>
+                <span className="flex-1 min-w-0 text-sm font-sans text-foreground/90 truncate">
+                  {doc.title}
+                </span>
+                {getStatusIcon(doc.status)}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PeopleHubView({
+  folders,
+  allDocs,
+  docFolderMap,
+  onFolderClick,
+  onAddContent,
+}: {
+  folders: { id: string; name: string }[];
+  allDocs: DocItem[];
+  docFolderMap: Record<number, string>;
+  onFolderClick: (id: string) => void;
+  onAddContent: () => void;
+}) {
+  const getCount = (folderId: string) =>
+    Object.values(docFolderMap).filter(fid => fid === folderId).length;
+
+  const getTypeCounts = (folderId: string) => {
+    const ids = new Set(
+      Object.entries(docFolderMap).filter(([, fid]) => fid === folderId).map(([id]) => Number(id))
+    );
+    const docs = allDocs.filter(d => ids.has(d.id));
+    return {
+      youtube: docs.filter(d => d.sourceType === "youtube").length,
+      urls: docs.filter(d => d.sourceType === "url").length,
+      documents: docs.filter(d => d.sourceType === "text").length,
+    };
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+      className="max-w-4xl mx-auto w-full px-4 pb-12"
+    >
+      {/* People folders grid */}
+      <div className="mb-10">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-primary/60" />
+            <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
+              People
+            </p>
+          </div>
+          <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5" onClick={onAddContent}>
+            <Upload className="h-3.5 w-3.5" />
+            Add content
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          {folders.map(folder => {
+            const count = getCount(folder.id);
+            const types = getTypeCounts(folder.id);
+            return (
+              <motion.button
+                key={folder.id}
+                onClick={() => onFolderClick(folder.id)}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                className="flex flex-col items-start gap-3 p-4 rounded-xl border border-border/40 bg-card/40 text-left hover:border-primary/40 hover:bg-card/60 transition-all cursor-pointer"
+              >
+                <div className="flex items-center justify-between w-full">
+                  <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
+                    <User className="h-4 w-4 text-primary/60" />
+                  </div>
+                  {count > 0 && (
+                    <span className="text-xs font-sans text-muted-foreground">{count}</span>
+                  )}
+                </div>
+                <div>
+                  <p className="font-serif text-sm font-medium text-foreground">{folder.name}</p>
+                  {count > 0 ? (
+                    <div className="flex items-center gap-2 mt-1">
+                      {types.youtube > 0 && (
+                        <span className="flex items-center gap-0.5 text-[10px] text-red-400">
+                          <Youtube className="h-2.5 w-2.5" />{types.youtube}
+                        </span>
+                      )}
+                      {types.urls > 0 && (
+                        <span className="flex items-center gap-0.5 text-[10px] text-blue-400">
+                          <Globe className="h-2.5 w-2.5" />{types.urls}
+                        </span>
+                      )}
+                      {types.documents > 0 && (
+                        <span className="flex items-center gap-0.5 text-[10px] text-amber-400">
+                          <FileText className="h-2.5 w-2.5" />{types.documents}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[10px] font-sans text-muted-foreground/50 mt-0.5">No content yet</p>
+                  )}
+                </div>
+              </motion.button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* All uploaded content */}
+      {allDocs.length > 0 && (
+        <div>
+          <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
+            All uploaded content
+          </p>
+          <ContentGroups docs={allDocs} />
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+function FolderView({
+  folderId,
+  folderName,
+  documents,
+  folderDocIds,
+  onBack,
+  onAddContent,
+}: {
+  folderId: string;
+  folderName: string;
+  documents: DocItem[];
+  folderDocIds: Set<number>;
+  onBack: () => void;
+  onAddContent: () => void;
+}) {
+  const folderDocs = documents.filter(d => folderDocIds.has(d.id));
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+      className="max-w-4xl mx-auto w-full px-4 pb-12"
+    >
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onBack}
+            className="flex items-center gap-1 text-xs font-sans text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+            People
+          </button>
+          <div className="h-4 w-px bg-border/40" />
+          <div className="flex items-center gap-2">
+            <User className="h-4 w-4 text-primary/60" />
+            <h2 className="font-serif text-xl text-foreground">{folderName}</h2>
+          </div>
+          {folderDocs.length > 0 && (
+            <span className="text-xs font-sans text-muted-foreground">
+              {folderDocs.length} item{folderDocs.length !== 1 ? "s" : ""}
+            </span>
+          )}
+        </div>
+        <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5" onClick={onAddContent}>
+          <Upload className="h-3.5 w-3.5" />
+          Add content
+        </Button>
+      </div>
+
+      {folderDocs.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
+          <User className="h-10 w-10 text-muted-foreground/30" />
+          <p className="font-sans text-sm text-muted-foreground">No content assigned to {folderName} yet.</p>
+          <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5 mt-2" onClick={onAddContent}>
+            <Upload className="h-3.5 w-3.5" />
+            Add content
+          </Button>
+        </div>
+      ) : (
+        <ContentGroups docs={folderDocs} />
+      )}
+    </motion.div>
+  );
 }
 
 function FolderPicker({
@@ -150,130 +381,6 @@ function FolderPicker({
   );
 }
 
-interface DocItem {
-  id: number;
-  title: string;
-  sourceType: string;
-  status: string;
-  url?: string | null;
-}
-
-function FolderView({
-  folderId,
-  documents,
-  folderDocIds,
-  folderName,
-  onAddContent,
-}: {
-  folderId: string;
-  documents: DocItem[];
-  folderDocIds: Set<number>;
-  folderName: string;
-  onAddContent: () => void;
-}) {
-  const [, setLocation] = useLocation();
-
-  const folderDocs = documents.filter(d => folderDocIds.has(d.id));
-
-  const groups: { key: string; label: string; icon: React.ReactNode; color: string; docs: DocItem[] }[] = [
-    {
-      key: "youtube",
-      label: "YouTube",
-      icon: <Youtube className="h-3.5 w-3.5" />,
-      color: "text-red-400",
-      docs: folderDocs.filter(d => getSourceGroup(d.sourceType) === "youtube"),
-    },
-    {
-      key: "urls",
-      label: "Articles & URLs",
-      icon: <Globe className="h-3.5 w-3.5" />,
-      color: "text-blue-400",
-      docs: folderDocs.filter(d => getSourceGroup(d.sourceType) === "urls"),
-    },
-    {
-      key: "documents",
-      label: "Documents",
-      icon: <FileText className="h-3.5 w-3.5" />,
-      color: "text-amber-400",
-      docs: folderDocs.filter(d => getSourceGroup(d.sourceType) === "documents"),
-    },
-  ].filter(g => g.docs.length > 0);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="max-w-4xl mx-auto w-full px-4 pb-12"
-    >
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setLocation("/")}
-            className="flex items-center gap-1 text-xs font-sans text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-            All
-          </button>
-          <div className="h-4 w-px bg-border/40" />
-          <div className="flex items-center gap-2">
-            <User className="h-4 w-4 text-primary/60" />
-            <h2 className="font-serif text-xl text-foreground">{folderName}</h2>
-          </div>
-          {folderDocs.length > 0 && (
-            <span className="text-xs font-sans text-muted-foreground">
-              {folderDocs.length} item{folderDocs.length !== 1 ? "s" : ""}
-            </span>
-          )}
-        </div>
-        <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5" onClick={onAddContent}>
-          <Upload className="h-3.5 w-3.5" />
-          Add content
-        </Button>
-      </div>
-
-      {folderDocs.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
-          <User className="h-10 w-10 text-muted-foreground/30" />
-          <p className="font-sans text-sm text-muted-foreground">No content assigned to {folderName} yet.</p>
-          <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5 mt-2" onClick={onAddContent}>
-            <Upload className="h-3.5 w-3.5" />
-            Add content
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-8">
-          {groups.map(group => (
-            <div key={group.key}>
-              <div className="flex items-center gap-2 mb-3">
-                <span className={group.color}>{group.icon}</span>
-                <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
-                  {group.label}
-                </p>
-                <span className="text-xs text-muted-foreground/50">({group.docs.length})</span>
-              </div>
-              <div className="space-y-1.5">
-                {group.docs.map(doc => (
-                  <div
-                    key={doc.id}
-                    className="flex items-center gap-3 px-3 py-2.5 bg-card/40 border border-border/30 rounded-lg hover:bg-card/60 transition-colors"
-                  >
-                    <span className={`shrink-0 ${group.color}`}>{group.icon}</span>
-                    <span className="flex-1 min-w-0 text-sm font-sans text-foreground/90 truncate">
-                      {doc.title}
-                    </span>
-                    {getStatusIcon(doc.status)}
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </motion.div>
-  );
-}
-
 function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -319,7 +426,7 @@ function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
 
     setRunning(false);
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
-    if (doneCount + validUrls.length > 0) {
+    if (collectedIds.current.length > 0) {
       toast({ title: "Transcripts queued", description: "YouTube videos are being processed." });
     }
   };
@@ -514,10 +621,13 @@ export default function Home() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const { folders } = useFolders();
-  const { assignToFolder, getDocIdsForFolder } = useDocumentFolders();
+  const { map: docFolderMap, assignToFolder, getDocIdsForFolder } = useDocumentFolders();
 
-  const activeFolderId = new URLSearchParams(search).get("folder");
-  const activeFolder = folders.find(f => f.id === activeFolderId);
+  const params = new URLSearchParams(search);
+  const viewParam = params.get("view");
+  const activeFolderId = params.get("folder");
+  const inPeopleView = viewParam === "people";
+  const activeFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
 
   const { data: documents, isLoading: docsLoading } = useListDocuments(WORKSPACE_MENTOR_ID, {
     query: { queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) }
@@ -564,9 +674,7 @@ export default function Home() {
 
   const handleUploadDone = (docIds: number[]) => {
     setOpenCategory(null);
-    if (docIds.length > 0) {
-      setPendingDocIds(docIds);
-    }
+    if (docIds.length > 0) setPendingDocIds(docIds);
   };
 
   const handleFolderAssign = (folderId: string) => {
@@ -577,12 +685,16 @@ export default function Home() {
     setPendingDocIds(null);
   };
 
-  const handleFolderSkip = () => setPendingDocIds(null);
-
   const closeDialog = () => { setOpenCategory(null); setPendingDocIds(null); };
 
   const activeCategory = CATEGORIES.find(c => c.id === openCategory);
   const dialogOpen = openCategory !== null || pendingDocIds !== null;
+
+  const promptLabel = activeFolder
+    ? `Ask about ${activeFolder.name}`
+    : inPeopleView
+    ? "Ask your knowledge base"
+    : "Ask your knowledge base";
 
   return (
     <div className="flex flex-col min-h-[calc(100vh-57px)]">
@@ -596,7 +708,7 @@ export default function Home() {
         >
           <div className="space-y-2">
             <h1 className="text-4xl md:text-5xl font-serif text-foreground tracking-tight">
-              {activeFolder ? `Ask about ${activeFolder.name}` : "Ask your knowledge base"}
+              {promptLabel}
             </h1>
             <p className="text-muted-foreground font-sans text-sm md:text-base">
               {hasDocuments
@@ -631,20 +743,33 @@ export default function Home() {
         </motion.div>
       </div>
 
-      {/* Folder view or Category boxes */}
+      {/* Main content area */}
       <AnimatePresence mode="wait">
-        {activeFolderId && activeFolder ? (
+        {inPeopleView && activeFolder ? (
+          // Drill-down: specific person's content
           <FolderView
-            key={activeFolderId}
-            folderId={activeFolderId}
+            key={`folder-${activeFolderId}`}
+            folderId={activeFolderId!}
             folderName={activeFolder.name}
             documents={(documents ?? []) as DocItem[]}
-            folderDocIds={getDocIdsForFolder(activeFolderId)}
+            folderDocIds={getDocIdsForFolder(activeFolderId!)}
+            onBack={() => setLocation("/?view=people")}
+            onAddContent={() => setOpenCategory("others")}
+          />
+        ) : inPeopleView ? (
+          // People hub: all folders + all content
+          <PeopleHubView
+            key="people-hub"
+            folders={folders}
+            allDocs={(documents ?? []) as DocItem[]}
+            docFolderMap={docFolderMap}
+            onFolderClick={(id) => setLocation(`/?view=people&folder=${encodeURIComponent(id)}`)}
             onAddContent={() => setOpenCategory("others")}
           />
         ) : (
+          // Default home: 4 category boxes + sessions
           <motion.div
-            key="categories"
+            key="home"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -672,70 +797,68 @@ export default function Home() {
                 </motion.button>
               ))}
             </div>
+
+            {/* Sessions */}
+            {(convsLoading || (conversations && conversations.length > 0)) && (
+              <div className="mt-10">
+                <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
+                  Recent sessions
+                </p>
+                {convsLoading ? (
+                  <div className="space-y-2">
+                    {[1, 2].map(i => <Skeleton key={i} className="h-14 w-full rounded-lg" />)}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {conversations!.slice().reverse().map((conv) => (
+                      <div key={conv.id} className="group relative flex items-center">
+                        <Link href={`/conversations/${conv.id}`} className="flex-1">
+                          <div className="flex items-center justify-between p-4 bg-card/60 border border-border/40 rounded-lg hover:bg-card/80 hover:border-primary/30 transition-all cursor-pointer pr-12">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-serif text-sm text-foreground truncate">{conv.title}</p>
+                              <div className="flex items-center gap-3 mt-1 text-[11px] font-sans text-muted-foreground">
+                                <span className="flex items-center gap-1">
+                                  <CalendarDays className="h-3 w-3" />
+                                  {format(new Date(conv.createdAt), "MMM d, yyyy")}
+                                </span>
+                                <span className="flex items-center gap-1">
+                                  <MessageSquare className="h-3 w-3" />
+                                  {conv.messageCount} messages
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </Link>
+                        <div className="absolute right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10">
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle className="font-serif">Delete session?</AlertDialogTitle>
+                                <AlertDialogDescription className="font-sans">This session will be permanently removed.</AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter className="font-sans">
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => handleDeleteConversation(conv.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                                  Delete
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* Sessions */}
-      {!activeFolderId && (convsLoading || (conversations && conversations.length > 0)) && (
-        <div className="border-t border-border/40 bg-card/10">
-          <div className="max-w-4xl mx-auto px-4 py-8">
-            <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
-              Recent sessions
-            </p>
-            {convsLoading ? (
-              <div className="space-y-2">
-                {[1, 2].map(i => <Skeleton key={i} className="h-14 w-full rounded-lg" />)}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {conversations!.slice().reverse().map((conv) => (
-                  <div key={conv.id} className="group relative flex items-center">
-                    <Link href={`/conversations/${conv.id}`} className="flex-1">
-                      <div className="flex items-center justify-between p-4 bg-card/60 border border-border/40 rounded-lg hover:bg-card/80 hover:border-primary/30 transition-all cursor-pointer pr-12">
-                        <div className="min-w-0 flex-1">
-                          <p className="font-serif text-sm text-foreground truncate">{conv.title}</p>
-                          <div className="flex items-center gap-3 mt-1 text-[11px] font-sans text-muted-foreground">
-                            <span className="flex items-center gap-1">
-                              <CalendarDays className="h-3 w-3" />
-                              {format(new Date(conv.createdAt), "MMM d, yyyy")}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <MessageSquare className="h-3 w-3" />
-                              {conv.messageCount} messages
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    </Link>
-                    <div className="absolute right-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10">
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle className="font-serif">Delete session?</AlertDialogTitle>
-                            <AlertDialogDescription className="font-sans">This session will be permanently removed.</AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter className="font-sans">
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => handleDeleteConversation(conv.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                              Delete
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Upload / Folder Picker Dialog */}
       <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) closeDialog(); }}>
@@ -771,7 +894,7 @@ export default function Home() {
                 <FolderPicker
                   docCount={pendingDocIds.length}
                   onAssign={handleFolderAssign}
-                  onSkip={handleFolderSkip}
+                  onSkip={() => setPendingDocIds(null)}
                 />
               </motion.div>
             ) : openCategory === "youtube" ? (

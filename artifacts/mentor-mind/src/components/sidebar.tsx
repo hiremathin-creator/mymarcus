@@ -1,34 +1,14 @@
 import { useState, useRef, useEffect } from "react";
 import { useLocation, useSearch } from "wouter";
-import { Globe, Youtube, FileText, X, Loader2, CheckCircle2, AlertCircle, Plus, Pencil, Trash2, User } from "lucide-react";
+import { X, Plus, Pencil, Trash2, User, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useListDocuments, getListDocumentsQueryKey } from "@workspace/api-client-react";
 import { useFolders } from "@/hooks/use-folders";
 import { useDocumentFolders } from "@/hooks/use-document-folders";
-
-const WORKSPACE_MENTOR_ID = 1;
 
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
-}
-
-function getSourceIcon(type: string) {
-  switch (type) {
-    case "url": return <Globe className="h-3.5 w-3.5 shrink-0" />;
-    case "youtube": return <Youtube className="h-3.5 w-3.5 shrink-0" />;
-    default: return <FileText className="h-3.5 w-3.5 shrink-0" />;
-  }
-}
-
-function getStatusIcon(status: string) {
-  switch (status) {
-    case "processing": return <Loader2 className="h-3 w-3 animate-spin text-amber-500 shrink-0" />;
-    case "ready": return <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />;
-    case "failed": return <AlertCircle className="h-3 w-3 text-destructive shrink-0" />;
-    default: return null;
-  }
 }
 
 interface FolderRowProps {
@@ -125,12 +105,11 @@ function FolderRow({ id, name, isActive, docCount, onRename, onDelete, onClick }
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { folders, addFolder, renameFolder, deleteFolder } = useFolders();
   const { getDocIdsForFolder } = useDocumentFolders();
-  const { data: documents, isLoading } = useListDocuments(WORKSPACE_MENTOR_ID, {
-    query: { queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) }
-  });
   const [, setLocation] = useLocation();
   const search = useSearch();
-  const activeFolderId = new URLSearchParams(search).get("folder");
+  const params = new URLSearchParams(search);
+  const activeFolderId = params.get("folder");
+  const isInPeopleHub = params.get("view") === "people" || activeFolderId !== null;
 
   const [addingFolder, setAddingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
@@ -142,11 +121,11 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   };
 
   const handleFolderClick = (id: string) => {
-    if (activeFolderId === id) {
-      setLocation("/");
-    } else {
-      setLocation(`/?folder=${encodeURIComponent(id)}`);
-    }
+    setLocation(`/?view=people&folder=${encodeURIComponent(id)}`);
+  };
+
+  const handlePeopleClick = () => {
+    setLocation("/?view=people");
   };
 
   return (
@@ -168,7 +147,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                 size="icon"
                 className="h-6 w-6 text-muted-foreground hover:text-foreground"
                 onClick={() => setAddingFolder(true)}
-                title="Add folder"
+                title="Add person"
               >
                 <Plus className="h-3.5 w-3.5" />
               </Button>
@@ -184,93 +163,60 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto min-h-0">
-            {/* People Folders */}
-            <div className="py-2">
-              <p className="px-3 mb-1 text-[9px] font-sans font-semibold uppercase tracking-widest text-muted-foreground/50">
-                People
-              </p>
+          <div className="flex-1 overflow-y-auto min-h-0 py-2">
+            {/* People Header — clickable */}
+            <button
+              onClick={handlePeopleClick}
+              className={cn(
+                "flex items-center gap-1.5 px-3 mb-1 w-full text-left rounded-sm transition-colors py-0.5",
+                isInPeopleHub
+                  ? "text-primary"
+                  : "text-muted-foreground/50 hover:text-muted-foreground"
+              )}
+            >
+              <Users className="h-2.5 w-2.5 shrink-0" />
+              <span className="text-[9px] font-sans font-semibold uppercase tracking-widest">People</span>
+            </button>
 
-              {folders.map(folder => (
-                <FolderRow
-                  key={folder.id}
-                  id={folder.id}
-                  name={folder.name}
-                  isActive={activeFolderId === folder.id}
-                  docCount={getDocIdsForFolder(folder.id).size}
-                  onRename={renameFolder}
-                  onDelete={deleteFolder}
-                  onClick={() => handleFolderClick(folder.id)}
+            {folders.map(folder => (
+              <FolderRow
+                key={folder.id}
+                id={folder.id}
+                name={folder.name}
+                isActive={activeFolderId === folder.id}
+                docCount={getDocIdsForFolder(folder.id).size}
+                onRename={renameFolder}
+                onDelete={deleteFolder}
+                onClick={() => handleFolderClick(folder.id)}
+              />
+            ))}
+
+            {addingFolder ? (
+              <div className="flex items-center gap-2 px-2 py-[6px] mx-1">
+                <User className="h-3.5 w-3.5 text-primary/50 shrink-0" />
+                <input
+                  autoFocus
+                  value={newFolderName}
+                  onChange={e => setNewFolderName(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter") handleAdd();
+                    if (e.key === "Escape") { setAddingFolder(false); setNewFolderName(""); }
+                  }}
+                  onBlur={handleAdd}
+                  placeholder="Name…"
+                  className="flex-1 min-w-0 bg-transparent border-b border-primary/60 text-xs font-sans outline-none text-foreground placeholder:text-muted-foreground/50 pb-0.5"
                 />
-              ))}
-
-              {addingFolder ? (
-                <div className="flex items-center gap-2 px-2 py-[6px] mx-1">
-                  <User className="h-3.5 w-3.5 text-primary/50 shrink-0" />
-                  <input
-                    autoFocus
-                    value={newFolderName}
-                    onChange={e => setNewFolderName(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === "Enter") handleAdd();
-                      if (e.key === "Escape") { setAddingFolder(false); setNewFolderName(""); }
-                    }}
-                    onBlur={handleAdd}
-                    placeholder="Name…"
-                    className="flex-1 min-w-0 bg-transparent border-b border-primary/60 text-xs font-sans outline-none text-foreground placeholder:text-muted-foreground/50 pb-0.5"
-                  />
-                </div>
-              ) : (
-                <button
-                  onClick={() => setAddingFolder(true)}
-                  className="flex items-center gap-2 px-2 py-[6px] mx-1 w-[calc(100%-8px)] rounded-md text-muted-foreground/60 hover:text-muted-foreground hover:bg-accent/40 transition-colors"
-                >
-                  <Plus className="h-3.5 w-3.5 shrink-0" />
-                  <span className="text-xs font-sans">Add person</span>
-                </button>
-              )}
-            </div>
-
-            {/* All Documents */}
-            <div className="border-t border-border/30 py-2">
-              <p className="px-3 mb-1 text-[9px] font-sans font-semibold uppercase tracking-widest text-muted-foreground/50">
-                All Documents
-              </p>
-              {isLoading ? (
-                <div className="px-3 space-y-2 py-2">
-                  {[1, 2, 3].map(i => (
-                    <div key={i} className="h-6 bg-accent/30 rounded-md animate-pulse" />
-                  ))}
-                </div>
-              ) : !documents || documents.length === 0 ? (
-                <p className="px-3 py-3 text-xs font-sans text-muted-foreground/50 leading-relaxed">
-                  No documents yet.
-                </p>
-              ) : (
-                <div className="px-1 space-y-0.5">
-                  {documents.map(doc => (
-                    <div
-                      key={doc.id}
-                      className="flex items-center gap-2 px-2 py-[6px] rounded-md hover:bg-accent/50 transition-colors"
-                      title={doc.title}
-                    >
-                      <span className="text-muted-foreground/60">{getSourceIcon(doc.sourceType)}</span>
-                      <span className="flex-1 min-w-0 text-xs font-sans text-foreground/80 truncate">{doc.title}</span>
-                      {getStatusIcon(doc.status)}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+              </div>
+            ) : (
+              <button
+                onClick={() => setAddingFolder(true)}
+                className="flex items-center gap-2 px-2 py-[6px] mx-1 w-[calc(100%-8px)] rounded-md text-muted-foreground/60 hover:text-muted-foreground hover:bg-accent/40 transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-xs font-sans">Add person</span>
+              </button>
+            )}
           </div>
-
-          {documents && documents.length > 0 && (
-            <div className="px-3 py-2 border-t border-border/30 shrink-0">
-              <p className="text-[10px] font-sans text-muted-foreground/50">
-                {documents.filter(d => d.status === "ready").length} of {documents.length} ready
-              </p>
-            </div>
-          )}
         </>
       )}
     </aside>
