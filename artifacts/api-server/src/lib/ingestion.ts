@@ -53,10 +53,12 @@ export async function scrapeUrl(url: string): Promise<string> {
 }
 
 export async function scrapeTwitter(handle: string, maxTweets = 200): Promise<string> {
-  const bearerToken = process.env.TWITTER_BEARER_TOKEN;
-  if (!bearerToken) {
+  const rawToken = process.env.TWITTER_BEARER_TOKEN;
+  if (!rawToken) {
     throw new Error("Twitter API bearer token is not configured. Add TWITTER_BEARER_TOKEN to your secrets.");
   }
+  // Bearer tokens from the Twitter portal are URL-encoded; decode them before use
+  const bearerToken = decodeURIComponent(rawToken);
 
   const username = handle.replace(/^@/, "").trim();
   if (!username) throw new Error("Invalid Twitter handle");
