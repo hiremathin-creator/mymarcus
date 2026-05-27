@@ -308,6 +308,43 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
 
+  /mentors/{id}/ingest/twitter:
+    post:
+      operationId: ingestTwitter
+      tags: [documents]
+      summary: Ingest recent tweets from a Twitter/X account
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngestTwitterBody"
+      responses:
+        "201":
+          description: Created document (processing async)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Document"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Mentor not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
   /documents/{id}:
     delete:
       operationId: deleteDocument
@@ -586,7 +623,7 @@ components:
           type: string
         sourceType:
           type: string
-          enum: [text, url, youtube]
+          enum: [text, url, youtube, twitter]
         sourceUrl:
           type: ["string", "null"]
         status:
@@ -640,6 +677,16 @@ components:
           type: string
       required:
         - url
+
+    IngestTwitterBody:
+      type: object
+      properties:
+        handle:
+          type: string
+        maxTweets:
+          type: integer
+      required:
+        - handle
 
     Conversation:
       type: object

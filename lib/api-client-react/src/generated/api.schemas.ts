@@ -59,6 +59,7 @@ export const DocumentSourceType = {
   text: "text",
   url: "url",
   youtube: "youtube",
+  twitter: "twitter",
 } as const;
 
 export type DocumentStatus =
@@ -110,6 +111,11 @@ export interface IngestUrlBody {
 export interface IngestYoutubeBody {
   url: string;
   title?: string;
+}
+
+export interface IngestTwitterBody {
+  handle: string;
+  maxTweets?: number;
 }
 
 export interface CreateConversationBody {

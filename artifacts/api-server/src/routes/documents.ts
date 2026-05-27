@@ -9,10 +9,12 @@ import {
   IngestUrlBody,
   IngestYoutubeParams,
   IngestYoutubeBody,
+  IngestTwitterParams,
+  IngestTwitterBody,
   DeleteDocumentParams,
   ListDocumentsParams,
 } from "@workspace/api-zod";
-import { processAndChunkDocument, scrapeUrl, scrapeYoutube } from "../lib/ingestion";
+import { processAndChunkDocument, scrapeUrl, scrapeYoutube, scrapeTwitter } from "../lib/ingestion";
 import { logger } from "../lib/logger";
 import multer from "multer";
 
@@ -189,6 +191,60 @@ router.post("/mentors/:id/ingest/youtube", async (req, res): Promise<void> => {
       await processAndChunkDocument(doc.id, doc.mentorId, content);
     } catch (err) {
       logger.error({ err, documentId: doc.id }, "Failed to process YouTube transcript");
+      await db
+        .update(documentsTable)
+        .set({ status: "failed", errorMessage: String(err) })
+        .where(eq(documentsTable.id, doc.id));
+    }
+  })();
+});
+
+router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
+  const params = IngestTwitterParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const parsed = IngestTwitterBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(eq(mentorsTable.id, params.data.id));
+
+  if (!mentor) {
+    res.status(404).json({ error: "Mentor not found" });
+    return;
+  }
+
+  const handle = parsed.data.handle.replace(/^@/, "").trim();
+  const maxTweets = parsed.data.maxTweets ?? 200;
+
+  const [doc] = await db
+    .insert(documentsTable)
+    .values({
+      mentorId: params.data.id,
+      title: `@${handle} tweets`,
+      sourceType: "twitter",
+      sourceUrl: `https://twitter.com/${handle}`,
+      status: "processing",
+      chunkCount: 0,
+    })
+    .returning();
+
+  res.status(201).json({ ...doc, chunkCount: 0 });
+
+  (async () => {
+    try {
+      const content = await scrapeTwitter(handle, maxTweets);
+      await processAndChunkDocument(doc.id, doc.mentorId, content);
+    } catch (err) {
+      logger.error({ err, documentId: doc.id }, "Failed to scrape Twitter account");
       await db
         .update(documentsTable)
         .set({ status: "failed", errorMessage: String(err) })

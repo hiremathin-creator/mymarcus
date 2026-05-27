@@ -52,6 +52,32 @@ export async function scrapeUrl(url: string): Promise<string> {
   return `${title}\n\n${text}`;
 }
 
+export async function scrapeTwitter(handle: string, maxTweets = 200): Promise<string> {
+  const { Scraper } = await import("agent-twitter-client");
+  const scraper = new Scraper();
+  const username = handle.replace(/^@/, "").trim();
+  if (!username) throw new Error("Invalid Twitter handle");
+
+  const tweets: string[] = [];
+  for await (const tweet of scraper.getTweets(username, maxTweets)) {
+    if (tweet.isRetweet) continue;
+    const text = (tweet.text ?? "").replace(/\0/g, "").trim();
+    if (!text) continue;
+    const date = tweet.timeParsed
+      ? tweet.timeParsed.toISOString().slice(0, 10)
+      : "";
+    tweets.push(date ? `[${date}] ${text}` : text);
+  }
+
+  if (tweets.length === 0) {
+    throw new Error(
+      "No tweets found. The account may be private, not exist, or have no public tweets."
+    );
+  }
+
+  return `@${username} tweets\n\n${tweets.join("\n")}`;
+}
+
 export async function scrapeYoutube(url: string): Promise<{ title: string; content: string }> {
   const { YoutubeTranscript } = await import("youtube-transcript");
 

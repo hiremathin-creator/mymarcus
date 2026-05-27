@@ -6,6 +6,7 @@ import {
   useDeleteConversation,
   useIngestText,
   useIngestYoutube,
+  useIngestTwitter,
   getListDocumentsQueryKey,
   getListConversationsQueryKey,
 } from "@workspace/api-client-react";
@@ -37,7 +38,15 @@ import { useDocumentCategories } from "@/hooks/use-document-categories";
 
 const WORKSPACE_MENTOR_ID = 1;
 
-type Category = "youtube" | "biographies" | "articles" | "others";
+type Category = "youtube" | "biographies" | "articles" | "others" | "twitter";
+
+function TwitterXIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.74l7.73-8.835L1.254 2.25H8.08l4.259 5.629L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117L17.083 19.77z" />
+    </svg>
+  );
+}
 
 function isYoutubeUrl(raw: string): boolean {
   return /(?:youtube\.com\/watch|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)/i.test(raw);
@@ -98,6 +107,14 @@ const BROWSE_CATEGORIES: {
     accent: "text-purple-400",
     border: "hover:border-purple-500/40 hover:bg-purple-500/5",
   },
+  {
+    id: "twitter",
+    label: "Twitter / X",
+    description: "Tweets & threads",
+    icon: <TwitterXIcon className="h-6 w-6" />,
+    accent: "text-sky-400",
+    border: "hover:border-sky-500/40 hover:bg-sky-500/5",
+  },
 ];
 
 const UPLOAD_CATEGORIES: {
@@ -134,6 +151,13 @@ const UPLOAD_CATEGORIES: {
     description: "Podcasts, notes, anything else",
     icon: <MoreHorizontal className="h-6 w-6" />,
     color: "hover:border-purple-500/40 hover:bg-purple-500/5 group-hover:text-purple-400",
+  },
+  {
+    id: "twitter",
+    label: "Twitter / X",
+    description: "Fetch tweets from a public account",
+    icon: <TwitterXIcon className="h-6 w-6" />,
+    color: "hover:border-sky-500/40 hover:bg-sky-500/5 group-hover:text-sky-400",
   },
 ];
 
@@ -233,6 +257,7 @@ function PeopleHubView({
                 <span className="text-muted-foreground/60 shrink-0">
                   {doc.sourceType === "youtube" ? <Youtube className="h-3.5 w-3.5" /> :
                    doc.sourceType === "url" ? <Globe className="h-3.5 w-3.5" /> :
+                   doc.sourceType === "twitter" ? <TwitterXIcon className="h-3.5 w-3.5" /> :
                    <FileText className="h-3.5 w-3.5" />}
                 </span>
                 <span className="flex-1 min-w-0 text-sm font-sans text-foreground/90 truncate">{doc.title}</span>
@@ -598,12 +623,113 @@ function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   );
 }
 
+// --- TWITTER UPLOAD ---
+function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const ingestTwitter = useIngestTwitter();
+  const [handle, setHandle] = useState("");
+  const [maxTweets, setMaxTweets] = useState("200");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [docId, setDocId] = useState<number | null>(null);
+
+  const cleanHandle = handle.replace(/^@/, "").trim();
+
+  const handleFetch = () => {
+    if (!cleanHandle) return;
+    const limit = Math.min(Math.max(parseInt(maxTweets, 10) || 200, 1), 1000);
+    setLoading(true);
+    setError(null);
+    setDone(false);
+    ingestTwitter.mutate(
+      { id: WORKSPACE_MENTOR_ID, data: { handle: cleanHandle, maxTweets: limit } },
+      {
+        onSuccess: (data) => {
+          const id = (data as { id: number }).id;
+          setDocId(id);
+          setDone(true);
+          setLoading(false);
+          queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
+          toast({ title: "Tweets queued", description: `@${cleanHandle} tweets are being fetched and indexed.` });
+        },
+        onError: (err) => {
+          setError(String(err));
+          setLoading(false);
+        },
+      }
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-3">
+        <div className="relative">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-sm">@</span>
+          <input
+            value={handle.replace(/^@/, "")}
+            onChange={e => { setHandle(e.target.value); setError(null); setDone(false); }}
+            placeholder="naval"
+            disabled={loading || done}
+            className="w-full bg-background/50 border border-border/50 rounded-md pl-7 pr-3 py-2 text-sm font-mono outline-none focus:ring-1 focus:ring-sky-500/60 disabled:opacity-50"
+          />
+        </div>
+        <div className="flex items-center gap-3">
+          <label className="text-xs font-sans text-muted-foreground whitespace-nowrap">Max tweets</label>
+          <input
+            type="number"
+            value={maxTweets}
+            onChange={e => setMaxTweets(e.target.value)}
+            min={1}
+            max={1000}
+            disabled={loading || done}
+            className="w-24 bg-background/50 border border-border/50 rounded-md px-3 py-1.5 text-sm font-mono outline-none focus:ring-1 focus:ring-sky-500/60 disabled:opacity-50"
+          />
+          <p className="text-[11px] font-sans text-muted-foreground/60">default 200, max 1000</p>
+        </div>
+      </div>
+
+      {error && (
+        <div className="flex items-start gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+          <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+          <p className="text-xs font-sans text-destructive leading-relaxed">{error}</p>
+        </div>
+      )}
+
+      {done && (
+        <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+          <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+          <p className="text-xs font-sans text-emerald-500">@{cleanHandle} tweets queued for indexing.</p>
+        </div>
+      )}
+
+      <div className="flex justify-end gap-2">
+        {done && docId !== null && (
+          <Button variant="outline" size="sm" onClick={() => onDone([docId])}>
+            Next →
+          </Button>
+        )}
+        <Button
+          onClick={handleFetch}
+          disabled={loading || !cleanHandle || done}
+          className="bg-sky-600 hover:bg-sky-700 text-white"
+        >
+          {loading
+            ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Fetching tweets…</>
+            : <><TwitterXIcon className="mr-2 h-4 w-4" />Fetch Tweets</>}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // --- CONTENT UPLOAD (text / file) ---
 function ContentUpload({
   category,
   onDone,
 }: {
-  category: Exclude<Category, "youtube">;
+  category: Exclude<Category, "youtube" | "twitter">;
   onDone: (docIds: number[]) => void;
 }) {
   const { toast } = useToast();
@@ -1048,6 +1174,10 @@ export default function Home() {
             ) : openCategory === "youtube" ? (
               <motion.div key="youtube" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <YouTubeUpload onDone={handleUploadDone} />
+              </motion.div>
+            ) : openCategory === "twitter" ? (
+              <motion.div key="twitter" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <TwitterUpload onDone={handleUploadDone} />
               </motion.div>
             ) : openCategory !== null ? (
               <motion.div key={openCategory} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>

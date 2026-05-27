@@ -118,7 +118,7 @@ export const GetMentorRecentActivityResponse = zod.object({
       id: zod.number(),
       mentorId: zod.number(),
       title: zod.string(),
-      sourceType: zod.enum(["text", "url", "youtube"]),
+      sourceType: zod.enum(["text", "url", "youtube", "twitter"]),
       sourceUrl: zod.string().nullable(),
       status: zod.enum(["processing", "ready", "failed"]),
       chunkCount: zod.number(),
@@ -148,7 +148,7 @@ export const ListDocumentsResponseItem = zod.object({
   id: zod.number(),
   mentorId: zod.number(),
   title: zod.string(),
-  sourceType: zod.enum(["text", "url", "youtube"]),
+  sourceType: zod.enum(["text", "url", "youtube", "twitter"]),
   sourceUrl: zod.string().nullable(),
   status: zod.enum(["processing", "ready", "failed"]),
   chunkCount: zod.number(),
@@ -191,6 +191,18 @@ export const IngestYoutubeParams = zod.object({
 export const IngestYoutubeBody = zod.object({
   url: zod.string(),
   title: zod.string().optional(),
+});
+
+/**
+ * @summary Ingest recent tweets from a Twitter/X account
+ */
+export const IngestTwitterParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const IngestTwitterBody = zod.object({
+  handle: zod.string(),
+  maxTweets: zod.number().optional(),
 });
 
 /**

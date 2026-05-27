@@ -25,6 +25,7 @@ import type {
   Document,
   HealthStatus,
   IngestTextBody,
+  IngestTwitterBody,
   IngestUrlBody,
   IngestYoutubeBody,
   Mentor,
@@ -1055,6 +1056,93 @@ export const useIngestYoutube = <
   TContext
 > => {
   return useMutation(getIngestYoutubeMutationOptions(options));
+};
+
+/**
+ * @summary Ingest recent tweets from a Twitter/X account
+ */
+export const getIngestTwitterUrl = (id: number) => {
+  return `/api/mentors/${id}/ingest/twitter`;
+};
+
+export const ingestTwitter = async (
+  id: number,
+  ingestTwitterBody: IngestTwitterBody,
+  options?: RequestInit,
+): Promise<Document> => {
+  return customFetch<Document>(getIngestTwitterUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(ingestTwitterBody),
+  });
+};
+
+export const getIngestTwitterMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof ingestTwitter>>,
+    TError,
+    { id: number; data: BodyType<IngestTwitterBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof ingestTwitter>>,
+  TError,
+  { id: number; data: BodyType<IngestTwitterBody> },
+  TContext
+> => {
+  const mutationKey = ["ingestTwitter"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof ingestTwitter>>,
+    { id: number; data: BodyType<IngestTwitterBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return ingestTwitter(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type IngestTwitterMutationResult = NonNullable<
+  Awaited<ReturnType<typeof ingestTwitter>>
+>;
+export type IngestTwitterMutationBody = BodyType<IngestTwitterBody>;
+export type IngestTwitterMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Ingest recent tweets from a Twitter/X account
+ */
+export const useIngestTwitter = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof ingestTwitter>>,
+    TError,
+    { id: number; data: BodyType<IngestTwitterBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof ingestTwitter>>,
+  TError,
+  { id: number; data: BodyType<IngestTwitterBody> },
+  TContext
+> => {
+  return useMutation(getIngestTwitterMutationOptions(options));
 };
 
 /**
