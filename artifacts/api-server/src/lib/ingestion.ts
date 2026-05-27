@@ -57,8 +57,20 @@ export async function scrapeTwitter(handle: string, maxTweets = 200): Promise<st
   if (!rawToken) {
     throw new Error("Twitter API bearer token is not configured. Add TWITTER_BEARER_TOKEN to your secrets.");
   }
-  // Bearer tokens from the Twitter portal are URL-encoded; decode them before use
-  const bearerToken = decodeURIComponent(rawToken);
+  // Try the token as-is first; if it looks URL-encoded (contains %XX), also try decoded
+  const candidates: string[] = [rawToken];
+  if (/%[0-9A-Fa-f]{2}/.test(rawToken)) {
+    try { candidates.push(decodeURIComponent(rawToken)); } catch { /* ignore */ }
+  }
+
+  let bearerToken = rawToken;
+  for (const candidate of candidates) {
+    const probe = await fetch("https://api.twitter.com/2/users/by/username/twitter", {
+      headers: { Authorization: `Bearer ${candidate}` },
+    });
+    if (probe.status !== 401) { bearerToken = candidate; break; }
+  }
+  if (!bearerToken) throw new Error("TWITTER_BEARER_TOKEN is invalid. Please regenerate it from the Twitter Developer Portal.");
 
   const username = handle.replace(/^@/, "").trim();
   if (!username) throw new Error("Invalid Twitter handle");
