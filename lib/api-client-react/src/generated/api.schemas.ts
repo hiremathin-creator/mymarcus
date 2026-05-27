@@ -114,8 +114,8 @@ export interface IngestYoutubeBody {
 }
 
 export interface IngestTwitterBody {
-  handle: string;
-  maxTweets?: number;
+  /** Tweet URLs to import (twitter.com or x.com /status/ links) */
+  urls: string[];
 }
 
 export interface CreateConversationBody {

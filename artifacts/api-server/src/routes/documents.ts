@@ -14,7 +14,7 @@ import {
   DeleteDocumentParams,
   ListDocumentsParams,
 } from "@workspace/api-zod";
-import { processAndChunkDocument, scrapeUrl, scrapeYoutube, scrapeTwitter } from "../lib/ingestion";
+import { processAndChunkDocument, scrapeUrl, scrapeYoutube, scrapeTwitterUrls } from "../lib/ingestion";
 import { logger } from "../lib/logger";
 import multer from "multer";
 
@@ -222,25 +222,25 @@ router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
     return;
   }
 
-  const handle = parsed.data.handle.replace(/^@/, "").trim();
-  if (!handle) {
-    res.status(400).json({ error: "Twitter handle cannot be empty" });
-    return;
-  }
-  if (!/^[A-Za-z0-9_]{1,50}$/.test(handle)) {
-    res.status(400).json({ error: "Invalid Twitter handle — use only letters, numbers, and underscores (max 50 characters)" });
+  const urls = parsed.data.urls.map((u) => u.trim()).filter(Boolean);
+  if (urls.length === 0) {
+    res.status(400).json({ error: "At least one tweet URL is required" });
     return;
   }
 
-  const maxTweets = Math.min(Math.max(parsed.data.maxTweets ?? 200, 1), 1000);
+  // Derive author handle from first URL for the document title
+  const handleMatch = urls[0].match(/(?:twitter\.com|x\.com)\/([A-Za-z0-9_]+)\/status/);
+  const authorHandle = handleMatch ? handleMatch[1] : "tweets";
+  const title = `@${authorHandle} tweets`;
+  const sourceUrl = `https://twitter.com/${authorHandle}`;
 
   const [doc] = await db
     .insert(documentsTable)
     .values({
       mentorId: params.data.id,
-      title: `@${handle} tweets`,
+      title,
       sourceType: "twitter",
-      sourceUrl: `https://twitter.com/${handle}`,
+      sourceUrl,
       status: "processing",
       chunkCount: 0,
     })
@@ -250,10 +250,10 @@ router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
 
   (async () => {
     try {
-      const content = await scrapeTwitter(handle, maxTweets);
+      const content = await scrapeTwitterUrls(urls);
       await processAndChunkDocument(doc.id, doc.mentorId, content);
     } catch (err) {
-      logger.error({ err, documentId: doc.id }, "Failed to scrape/process Twitter account");
+      logger.error({ err, documentId: doc.id }, "Failed to scrape/process Twitter URLs");
       await db
         .update(documentsTable)
         .set({ status: "failed", errorMessage: err instanceof Error ? err.message : String(err) })

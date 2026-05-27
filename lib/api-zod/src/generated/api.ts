@@ -194,15 +194,16 @@ export const IngestYoutubeBody = zod.object({
 });
 
 /**
- * @summary Ingest recent tweets from a Twitter/X account
+ * @summary Import tweets from Twitter/X by URL
  */
 export const IngestTwitterParams = zod.object({
   id: zod.coerce.number(),
 });
 
 export const IngestTwitterBody = zod.object({
-  handle: zod.string(),
-  maxTweets: zod.number().optional(),
+  urls: zod
+    .array(zod.string())
+    .describe("Tweet URLs to import (twitter.com or x.com \/status\/ links)"),
 });
 
 /**

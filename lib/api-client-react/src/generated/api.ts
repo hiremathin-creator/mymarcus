@@ -1059,7 +1059,7 @@ export const useIngestYoutube = <
 };
 
 /**
- * @summary Ingest recent tweets from a Twitter/X account
+ * @summary Import tweets from Twitter/X by URL
  */
 export const getIngestTwitterUrl = (id: number) => {
   return `/api/mentors/${id}/ingest/twitter`;
@@ -1123,7 +1123,7 @@ export type IngestTwitterMutationBody = BodyType<IngestTwitterBody>;
 export type IngestTwitterMutationError = ErrorType<ApiError>;
 
 /**
- * @summary Ingest recent tweets from a Twitter/X account
+ * @summary Import tweets from Twitter/X by URL
  */
 export const useIngestTwitter = <
   TError = ErrorType<ApiError>,
