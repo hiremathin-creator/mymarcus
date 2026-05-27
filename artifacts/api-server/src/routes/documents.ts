@@ -223,7 +223,26 @@ router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
   }
 
   const handle = parsed.data.handle.replace(/^@/, "").trim();
-  const maxTweets = parsed.data.maxTweets ?? 200;
+  if (!handle) {
+    res.status(400).json({ error: "Twitter handle cannot be empty" });
+    return;
+  }
+  if (!/^[A-Za-z0-9_]{1,50}$/.test(handle)) {
+    res.status(400).json({ error: "Invalid Twitter handle — use only letters, numbers, and underscores (max 50 characters)" });
+    return;
+  }
+
+  const maxTweets = Math.min(Math.max(parsed.data.maxTweets ?? 200, 1), 1000);
+
+  let content: string;
+  try {
+    content = await scrapeTwitter(handle, maxTweets);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    logger.warn({ handle, err }, "Twitter scrape failed");
+    res.status(400).json({ error: msg });
+    return;
+  }
 
   const [doc] = await db
     .insert(documentsTable)
@@ -239,18 +258,9 @@ router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
 
   res.status(201).json({ ...doc, chunkCount: 0 });
 
-  (async () => {
-    try {
-      const content = await scrapeTwitter(handle, maxTweets);
-      await processAndChunkDocument(doc.id, doc.mentorId, content);
-    } catch (err) {
-      logger.error({ err, documentId: doc.id }, "Failed to scrape Twitter account");
-      await db
-        .update(documentsTable)
-        .set({ status: "failed", errorMessage: String(err) })
-        .where(eq(documentsTable.id, doc.id));
-    }
-  })();
+  processAndChunkDocument(doc.id, doc.mentorId, content).catch((err) => {
+    logger.error({ err, documentId: doc.id }, "Failed to chunk Twitter document");
+  });
 });
 
 router.post("/mentors/:id/ingest/file", upload.single("file"), async (req, res): Promise<void> => {

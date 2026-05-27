@@ -655,7 +655,9 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
           toast({ title: "Tweets queued", description: `@${cleanHandle} tweets are being fetched and indexed.` });
         },
         onError: (err) => {
-          setError(String(err));
+          const apiErr = err as { data?: { error?: string }; message?: string };
+          const msg = apiErr.data?.error ?? apiErr.message ?? String(err);
+          setError(msg);
           setLoading(false);
         },
       }
