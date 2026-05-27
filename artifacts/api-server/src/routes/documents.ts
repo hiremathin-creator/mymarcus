@@ -234,16 +234,6 @@ router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
 
   const maxTweets = Math.min(Math.max(parsed.data.maxTweets ?? 200, 1), 1000);
 
-  let content: string;
-  try {
-    content = await scrapeTwitter(handle, maxTweets);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.warn({ handle, err }, "Twitter scrape failed");
-    res.status(400).json({ error: msg });
-    return;
-  }
-
   const [doc] = await db
     .insert(documentsTable)
     .values({
@@ -258,9 +248,18 @@ router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
 
   res.status(201).json({ ...doc, chunkCount: 0 });
 
-  processAndChunkDocument(doc.id, doc.mentorId, content).catch((err) => {
-    logger.error({ err, documentId: doc.id }, "Failed to chunk Twitter document");
-  });
+  (async () => {
+    try {
+      const content = await scrapeTwitter(handle, maxTweets);
+      await processAndChunkDocument(doc.id, doc.mentorId, content);
+    } catch (err) {
+      logger.error({ err, documentId: doc.id }, "Failed to scrape/process Twitter account");
+      await db
+        .update(documentsTable)
+        .set({ status: "failed", errorMessage: err instanceof Error ? err.message : String(err) })
+        .where(eq(documentsTable.id, doc.id));
+    }
+  })();
 });
 
 router.post("/mentors/:id/ingest/file", upload.single("file"), async (req, res): Promise<void> => {

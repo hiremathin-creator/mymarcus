@@ -630,39 +630,80 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const ingestTwitter = useIngestTwitter();
   const [handle, setHandle] = useState("");
   const [maxTweets, setMaxTweets] = useState("200");
-  const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "submitting" | "polling" | "done" | "failed">("idle");
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
   const [docId, setDocId] = useState<number | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const cleanHandle = handle.replace(/^@/, "").trim();
 
+  const stopPolling = () => {
+    if (pollRef.current !== null) { clearInterval(pollRef.current); pollRef.current = null; }
+  };
+
+  const startPolling = (id: number) => {
+    pollRef.current = setInterval(async () => {
+      try {
+        const docs = await queryClient.fetchQuery({
+          queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID),
+          queryFn: () =>
+            fetch(`/api/mentors/${WORKSPACE_MENTOR_ID}/documents`)
+              .then(r => r.json()) as Promise<{ id: number; status: string; errorMessage?: string | null }[]>,
+          staleTime: 0,
+        });
+        const doc = docs.find(d => d.id === id);
+        if (!doc) return;
+        if (doc.status === "ready") {
+          stopPolling();
+          setPhase("done");
+          queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
+          toast({ title: "Tweets indexed", description: `@${cleanHandle} tweets are ready.` });
+        } else if (doc.status === "failed") {
+          stopPolling();
+          setError(doc.errorMessage ?? "Failed to fetch tweets — the account may be private or not found.");
+          setPhase("failed");
+          queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
+        }
+      } catch { /* ignore poll errors */ }
+    }, 3000);
+  };
+
+  // Cleanup polling interval on unmount
+  const stopPollingRef = useRef(stopPolling);
+  stopPollingRef.current = stopPolling;
+  useState(() => { return () => stopPollingRef.current(); });
+
   const handleFetch = () => {
-    if (!cleanHandle) return;
+    if (!cleanHandle || phase !== "idle") return;
     const limit = Math.min(Math.max(parseInt(maxTweets, 10) || 200, 1), 1000);
-    setLoading(true);
+    setPhase("submitting");
     setError(null);
-    setDone(false);
     ingestTwitter.mutate(
       { id: WORKSPACE_MENTOR_ID, data: { handle: cleanHandle, maxTweets: limit } },
       {
         onSuccess: (data) => {
           const id = (data as { id: number }).id;
           setDocId(id);
-          setDone(true);
-          setLoading(false);
-          queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
-          toast({ title: "Tweets queued", description: `@${cleanHandle} tweets are being fetched and indexed.` });
+          setPhase("polling");
+          startPolling(id);
         },
         onError: (err) => {
           const apiErr = err as { data?: { error?: string }; message?: string };
           const msg = apiErr.data?.error ?? apiErr.message ?? String(err);
           setError(msg);
-          setLoading(false);
+          setPhase("failed");
         },
       }
     );
   };
+
+  const isLoading = phase === "submitting" || phase === "polling";
+  const isDone = phase === "done";
+  const isFailed = phase === "failed";
+
+  const loadingLabel = phase === "submitting"
+    ? "Queuing…"
+    : "Fetching tweets… (this may take a moment)";
 
   return (
     <div className="space-y-5">
@@ -671,9 +712,9 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-sm">@</span>
           <input
             value={handle.replace(/^@/, "")}
-            onChange={e => { setHandle(e.target.value); setError(null); setDone(false); }}
+            onChange={e => { setHandle(e.target.value); setError(null); if (phase === "failed") setPhase("idle"); }}
             placeholder="naval"
-            disabled={loading || done}
+            disabled={isLoading || isDone}
             className="w-full bg-background/50 border border-border/50 rounded-md pl-7 pr-3 py-2 text-sm font-mono outline-none focus:ring-1 focus:ring-sky-500/60 disabled:opacity-50"
           />
         </div>
@@ -685,40 +726,45 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
             onChange={e => setMaxTweets(e.target.value)}
             min={1}
             max={1000}
-            disabled={loading || done}
+            disabled={isLoading || isDone}
             className="w-24 bg-background/50 border border-border/50 rounded-md px-3 py-1.5 text-sm font-mono outline-none focus:ring-1 focus:ring-sky-500/60 disabled:opacity-50"
           />
           <p className="text-[11px] font-sans text-muted-foreground/60">default 200, max 1000</p>
         </div>
       </div>
 
-      {error && (
+      {isFailed && error && (
         <div className="flex items-start gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20">
           <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
           <p className="text-xs font-sans text-destructive leading-relaxed">{error}</p>
         </div>
       )}
 
-      {done && (
+      {isDone && (
         <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
           <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
-          <p className="text-xs font-sans text-emerald-500">@{cleanHandle} tweets queued for indexing.</p>
+          <p className="text-xs font-sans text-emerald-500">@{cleanHandle} tweets are indexed and ready.</p>
         </div>
       )}
 
       <div className="flex justify-end gap-2">
-        {done && docId !== null && (
+        {isDone && docId !== null && (
           <Button variant="outline" size="sm" onClick={() => onDone([docId])}>
             Next →
           </Button>
         )}
+        {isFailed && (
+          <Button variant="outline" size="sm" onClick={() => setPhase("idle")}>
+            Try again
+          </Button>
+        )}
         <Button
           onClick={handleFetch}
-          disabled={loading || !cleanHandle || done}
+          disabled={isLoading || !cleanHandle || isDone}
           className="bg-sky-600 hover:bg-sky-700 text-white"
         >
-          {loading
-            ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Fetching tweets…</>
+          {isLoading
+            ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{loadingLabel}</>
             : <><TwitterXIcon className="mr-2 h-4 w-4" />Fetch Tweets</>}
         </Button>
       </div>
