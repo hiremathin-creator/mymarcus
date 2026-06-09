@@ -14,7 +14,7 @@ import {
   DeleteDocumentParams,
   ListDocumentsParams,
 } from "@workspace/api-zod";
-import { processAndChunkDocument, scrapeUrl, scrapeYoutube, scrapeTwitterUrls } from "../lib/ingestion";
+import { processAndChunkDocument, scrapeUrl, scrapeYoutube, scrapeTwitterByHandle, scrapeTwitterUrls } from "../lib/ingestion";
 import { logger } from "../lib/logger";
 import multer from "multer";
 
@@ -222,17 +222,28 @@ router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
     return;
   }
 
-  const urls = parsed.data.urls.map((u) => u.trim()).filter(Boolean);
-  if (urls.length === 0) {
-    res.status(400).json({ error: "At least one tweet URL is required" });
+  const { handle, maxTweets, urls } = parsed.data;
+  const useHandle = typeof handle === "string" && handle.trim().length > 0;
+  const useUrls = Array.isArray(urls) && urls.length > 0;
+
+  if (!useHandle && !useUrls) {
+    res.status(400).json({ error: "Provide either a Twitter handle or a list of tweet URLs." });
     return;
   }
 
-  // Derive author handle from first URL for the document title
-  const handleMatch = urls[0].match(/(?:twitter\.com|x\.com)\/([A-Za-z0-9_]+)\/status/);
-  const authorHandle = handleMatch ? handleMatch[1] : "tweets";
-  const title = `@${authorHandle} tweets`;
-  const sourceUrl = `https://twitter.com/${authorHandle}`;
+  let title: string;
+  let sourceUrl: string;
+
+  if (useHandle) {
+    const username = handle!.replace(/^@/, "").trim();
+    title = `@${username} tweets`;
+    sourceUrl = `https://twitter.com/${username}`;
+  } else {
+    const handleMatch = urls![0].match(/(?:twitter\.com|x\.com)\/([A-Za-z0-9_]+)\/status/);
+    const authorHandle = handleMatch ? handleMatch[1] : "tweets";
+    title = `@${authorHandle} tweets`;
+    sourceUrl = `https://twitter.com/${authorHandle}`;
+  }
 
   const [doc] = await db
     .insert(documentsTable)
@@ -250,10 +261,12 @@ router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
 
   (async () => {
     try {
-      const content = await scrapeTwitterUrls(urls);
+      const content = useHandle
+        ? await scrapeTwitterByHandle(handle!.replace(/^@/, "").trim(), maxTweets ?? 200)
+        : await scrapeTwitterUrls(urls!.map((u) => u.trim()).filter(Boolean));
       await processAndChunkDocument(doc.id, doc.mentorId, content);
     } catch (err) {
-      logger.error({ err, documentId: doc.id }, "Failed to scrape/process Twitter URLs");
+      logger.error({ err, documentId: doc.id }, "Failed to scrape/process Twitter content");
       await db
         .update(documentsTable)
         .set({ status: "failed", errorMessage: err instanceof Error ? err.message : String(err) })

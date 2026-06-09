@@ -681,13 +681,17 @@ components:
     IngestTwitterBody:
       type: object
       properties:
+        handle:
+          type: string
+          description: Twitter/X handle — fetches recent tweets via API (requires paid plan)
+        maxTweets:
+          type: integer
+          description: Max tweets to fetch when using handle mode (1–1000, default 200)
         urls:
           type: array
           items:
             type: string
-          description: Tweet URLs to import (twitter.com or x.com /status/ links)
-      required:
-        - urls
+          description: Individual tweet URLs to import via oEmbed (free, no API plan needed)
 
     Conversation:
       type: object

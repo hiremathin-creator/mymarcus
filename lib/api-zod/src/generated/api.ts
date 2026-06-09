@@ -201,9 +201,24 @@ export const IngestTwitterParams = zod.object({
 });
 
 export const IngestTwitterBody = zod.object({
+  handle: zod
+    .string()
+    .optional()
+    .describe(
+      "Twitter\/X handle — fetches recent tweets via API (requires paid plan)",
+    ),
+  maxTweets: zod
+    .number()
+    .optional()
+    .describe(
+      "Max tweets to fetch when using handle mode (1–1000, default 200)",
+    ),
   urls: zod
     .array(zod.string())
-    .describe("Tweet URLs to import (twitter.com or x.com \/status\/ links)"),
+    .optional()
+    .describe(
+      "Individual tweet URLs to import via oEmbed (free, no API plan needed)",
+    ),
 });
 
 /**

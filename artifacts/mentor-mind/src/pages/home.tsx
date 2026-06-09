@@ -32,6 +32,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { cn } from "@/lib/utils";
 import { useFolders } from "@/hooks/use-folders";
 import { useDocumentFolders } from "@/hooks/use-document-folders";
 import { useDocumentCategories } from "@/hooks/use-document-categories";
@@ -628,11 +629,18 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const ingestTwitter = useIngestTwitter();
+  const [tab, setTab] = useState<"handle" | "url">("handle");
+
+  // Handle mode state
+  const [handle, setHandle] = useState("");
+  const [maxTweets, setMaxTweets] = useState(200);
+
+  // URL mode state
   const [urlsText, setUrlsText] = useState("");
+
   const [phase, setPhase] = useState<"idle" | "submitting" | "polling" | "done" | "failed">("idle");
   const [error, setError] = useState<string | null>(null);
   const [docId, setDocId] = useState<number | null>(null);
-  const [importedCount, setImportedCount] = useState(0);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const parsedUrls = urlsText
@@ -640,13 +648,23 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
     .map(u => u.trim())
     .filter(u => /(?:twitter\.com|x\.com)\/[A-Za-z0-9_]+\/status\/\d+/.test(u));
 
+  const cleanHandle = handle.replace(/^@/, "").trim();
+  const isHandleValid = cleanHandle.length > 0 && /^[A-Za-z0-9_]{1,50}$/.test(cleanHandle);
+
   const stopPolling = () => {
     if (pollRef.current !== null) { clearInterval(pollRef.current); pollRef.current = null; }
   };
 
   useEffect(() => () => stopPolling(), []);
 
-  const startPolling = (id: number) => {
+  const reset = () => {
+    stopPolling();
+    setPhase("idle");
+    setError(null);
+    setDocId(null);
+  };
+
+  const startPolling = (id: number, successMsg: string) => {
     pollRef.current = setInterval(async () => {
       try {
         const docs = await queryClient.fetchQuery({
@@ -660,13 +678,12 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
         if (!doc) return;
         if (doc.status === "ready") {
           stopPolling();
-          setImportedCount(doc.chunkCount);
           setPhase("done");
           queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
-          toast({ title: "Tweets indexed", description: `${parsedUrls.length} tweet${parsedUrls.length !== 1 ? "s" : ""} are ready.` });
+          toast({ title: "Tweets indexed", description: successMsg });
         } else if (doc.status === "failed") {
           stopPolling();
-          setError(doc.errorMessage ?? "Failed to import tweets. Check that the URLs are valid public tweets.");
+          setError(doc.errorMessage ?? "Failed to import tweets.");
           setPhase("failed");
           queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
         }
@@ -675,17 +692,30 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   };
 
   const handleImport = () => {
-    if (parsedUrls.length === 0 || phase !== "idle") return;
+    if (phase !== "idle") return;
+    if (tab === "handle" && !isHandleValid) return;
+    if (tab === "url" && parsedUrls.length === 0) return;
+
     setPhase("submitting");
     setError(null);
+
+    const body: { handle?: string; maxTweets?: number; urls?: string[] } =
+      tab === "handle"
+        ? { handle: cleanHandle, maxTweets }
+        : { urls: parsedUrls };
+
+    const successMsg = tab === "handle"
+      ? `@${cleanHandle} tweets are ready.`
+      : `${parsedUrls.length} tweet${parsedUrls.length !== 1 ? "s" : ""} are ready.`;
+
     ingestTwitter.mutate(
-      { id: WORKSPACE_MENTOR_ID, data: { urls: parsedUrls } },
+      { id: WORKSPACE_MENTOR_ID, data: body },
       {
         onSuccess: (data) => {
           const id = (data as { id: number }).id;
           setDocId(id);
           setPhase("polling");
-          startPolling(id);
+          startPolling(id, successMsg);
         },
         onError: (err) => {
           const apiErr = err as { data?: { error?: string }; message?: string };
@@ -699,27 +729,78 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const isLoading = phase === "submitting" || phase === "polling";
   const isDone = phase === "done";
   const isFailed = phase === "failed";
+  const canSubmit = tab === "handle" ? isHandleValid : parsedUrls.length > 0;
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <p className="text-xs font-sans text-muted-foreground">
-          Paste tweet URLs — one per line (or comma-separated). Works with twitter.com and x.com links.
-        </p>
-        <textarea
-          value={urlsText}
-          onChange={e => { setUrlsText(e.target.value); setError(null); if (phase === "failed") setPhase("idle"); }}
-          placeholder={"https://twitter.com/naval/status/1002103360646823936\nhttps://x.com/naval/status/1003353497082535936"}
-          disabled={isLoading || isDone}
-          rows={5}
-          className="w-full bg-background/50 border border-border/50 rounded-md px-3 py-2 text-xs font-mono outline-none focus:ring-1 focus:ring-sky-500/60 disabled:opacity-50 resize-none leading-relaxed"
-        />
-        {parsedUrls.length > 0 && (
-          <p className="text-[11px] font-sans text-sky-400/80">
-            {parsedUrls.length} valid tweet URL{parsedUrls.length !== 1 ? "s" : ""} detected
-          </p>
-        )}
+      {/* Tab switcher */}
+      <div className="flex rounded-lg bg-background/40 border border-border/40 p-0.5 gap-0.5">
+        {(["handle", "url"] as const).map(t => (
+          <button
+            key={t}
+            onClick={() => { if (!isLoading && !isDone) { setTab(t); setError(null); } }}
+            className={cn(
+              "flex-1 py-1.5 text-xs font-sans rounded-md transition-colors",
+              tab === t
+                ? "bg-sky-600/80 text-white"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {t === "handle" ? "By Handle" : "By URL"}
+          </button>
+        ))}
       </div>
+
+      {tab === "handle" ? (
+        <div className="space-y-3">
+          <p className="text-xs font-sans text-muted-foreground">
+            Fetch recent tweets from any public account. Requires a Twitter API Basic plan ($100/mo) — you'll see a clear error if credits are depleted.
+          </p>
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-xs select-none">@</span>
+              <input
+                value={handle}
+                onChange={e => { setHandle(e.target.value); setError(null); if (isFailed) setPhase("idle"); }}
+                placeholder="naval"
+                disabled={isLoading || isDone}
+                className="w-full bg-background/50 border border-border/50 rounded-md pl-6 pr-3 py-2 text-sm font-mono outline-none focus:ring-1 focus:ring-sky-500/60 disabled:opacity-50"
+              />
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-xs text-muted-foreground">Max</span>
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                value={maxTweets}
+                onChange={e => setMaxTweets(Math.max(1, Math.min(1000, parseInt(e.target.value) || 200)))}
+                disabled={isLoading || isDone}
+                className="w-20 bg-background/50 border border-border/50 rounded-md px-2 py-2 text-sm text-center outline-none focus:ring-1 focus:ring-sky-500/60 disabled:opacity-50"
+              />
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-xs font-sans text-muted-foreground">
+            Paste tweet URLs — one per line. Works with twitter.com and x.com links. Free, no API plan needed.
+          </p>
+          <textarea
+            value={urlsText}
+            onChange={e => { setUrlsText(e.target.value); setError(null); if (isFailed) setPhase("idle"); }}
+            placeholder={"https://twitter.com/naval/status/1002103360646823936\nhttps://x.com/naval/status/1003353497082535936"}
+            disabled={isLoading || isDone}
+            rows={5}
+            className="w-full bg-background/50 border border-border/50 rounded-md px-3 py-2 text-xs font-mono outline-none focus:ring-1 focus:ring-sky-500/60 disabled:opacity-50 resize-none leading-relaxed"
+          />
+          {parsedUrls.length > 0 && (
+            <p className="text-[11px] font-sans text-sky-400/80">
+              {parsedUrls.length} valid tweet URL{parsedUrls.length !== 1 ? "s" : ""} detected
+            </p>
+          )}
+        </div>
+      )}
 
       {isFailed && error && (
         <div className="flex items-start gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20">
@@ -731,9 +812,7 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
       {isDone && (
         <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
           <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
-          <p className="text-xs font-sans text-emerald-500">
-            {parsedUrls.length} tweet{parsedUrls.length !== 1 ? "s" : ""} imported and indexed.
-          </p>
+          <p className="text-xs font-sans text-emerald-500">Tweets imported and indexed successfully.</p>
         </div>
       )}
 
@@ -744,13 +823,13 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
           </Button>
         )}
         {isFailed && (
-          <Button variant="outline" size="sm" onClick={() => setPhase("idle")}>
+          <Button variant="outline" size="sm" onClick={reset}>
             Try again
           </Button>
         )}
         <Button
           onClick={handleImport}
-          disabled={isLoading || parsedUrls.length === 0 || isDone}
+          disabled={isLoading || !canSubmit || isDone}
           className="bg-sky-600 hover:bg-sky-700 text-white"
         >
           {isLoading

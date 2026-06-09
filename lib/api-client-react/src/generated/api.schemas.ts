@@ -114,8 +114,12 @@ export interface IngestYoutubeBody {
 }
 
 export interface IngestTwitterBody {
-  /** Tweet URLs to import (twitter.com or x.com /status/ links) */
-  urls: string[];
+  /** Twitter/X handle — fetches recent tweets via API (requires paid plan) */
+  handle?: string;
+  /** Max tweets to fetch when using handle mode (1–1000, default 200) */
+  maxTweets?: number;
+  /** Individual tweet URLs to import via oEmbed (free, no API plan needed) */
+  urls?: string[];
 }
 
 export interface CreateConversationBody {
