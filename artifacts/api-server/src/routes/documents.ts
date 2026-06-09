@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
 import { createRequire } from "node:module";
-import { db, documentsTable, mentorsTable } from "@workspace/db";
+import { db, documentsTable, mentorsTable, documentChunksTable } from "@workspace/db";
 import {
   IngestTextParams,
   IngestTextBody,
@@ -344,6 +344,19 @@ router.post("/mentors/:id/ingest/file", upload.single("file"), async (req, res):
         .where(eq(documentsTable.id, doc.id));
     }
   })();
+});
+
+router.get("/documents/:id/chunks", async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid document id" }); return; }
+
+  const chunks = await db
+    .select({ id: documentChunksTable.id, content: documentChunksTable.content, chunkIndex: documentChunksTable.chunkIndex })
+    .from(documentChunksTable)
+    .where(eq(documentChunksTable.documentId, id))
+    .orderBy(documentChunksTable.chunkIndex);
+
+  res.json({ chunks });
 });
 
 router.delete("/documents/:id", async (req, res): Promise<void> => {

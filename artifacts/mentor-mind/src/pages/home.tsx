@@ -641,6 +641,7 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const [phase, setPhase] = useState<"idle" | "submitting" | "polling" | "done" | "failed">("idle");
   const [error, setError] = useState<string | null>(null);
   const [docId, setDocId] = useState<number | null>(null);
+  const [tweets, setTweets] = useState<{ date: string; text: string }[]>([]);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const parsedUrls = urlsText
@@ -678,9 +679,32 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
         if (!doc) return;
         if (doc.status === "ready") {
           stopPolling();
-          setPhase("done");
           queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
           toast({ title: "Tweets indexed", description: successMsg });
+          // Fetch and parse chunk content to display tweets
+          try {
+            const res = await fetch(`/api/documents/${id}/chunks`);
+            const data = await res.json() as { chunks: { content: string }[] };
+            const allText = data.chunks.map((c: { content: string }) => c.content).join(" ");
+            // Remove header line e.g. "@naval tweets"
+            const cleaned = allText.replace(/^@\w+ tweets\s*/i, "").trim();
+            const parsed: { date: string; text: string }[] = [];
+            // Tweets may be stored as "[YYYY-MM-DD] text [YYYY-MM-DD] text..."
+            const regex = /\[(\d{4}-\d{2}-\d{2})\]\s+((?:(?!\[\d{4}-\d{2}-\d{2}\]).)+)/g;
+            for (const m of cleaned.matchAll(regex)) {
+              const text = m[2].trim();
+              if (text.length > 0) parsed.push({ date: m[1], text });
+            }
+            // Fallback: if no date-prefixed tweets (e.g. oEmbed), show as single block lines
+            if (parsed.length === 0 && cleaned.length > 0) {
+              for (const line of cleaned.split(/\n+/)) {
+                const t = line.trim();
+                if (t.length > 5) parsed.push({ date: "", text: t });
+              }
+            }
+            setTweets(parsed);
+          } catch { /* show done state without tweets */ }
+          setPhase("done");
         } else if (doc.status === "failed") {
           stopPolling();
           setError(doc.errorMessage ?? "Failed to import tweets.");
@@ -809,7 +833,40 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
         </div>
       )}
 
-      {isDone && (
+      {/* Tweet preview — skeleton while polling, real cards when done */}
+      {(phase === "polling" || (isDone && tweets.length > 0)) && (
+        <div className="space-y-2">
+          <p className="text-[11px] font-sans text-muted-foreground uppercase tracking-wide">
+            {isDone ? `${tweets.length} tweets indexed` : "Indexing tweets…"}
+          </p>
+          <div className="max-h-56 overflow-y-auto rounded-lg border border-border/40 divide-y divide-border/30 bg-background/30">
+            {isDone ? tweets.map((t, i) => (
+              <div key={i} className="flex gap-2.5 px-3 py-2.5">
+                <div className="shrink-0 mt-0.5 w-6 h-6 rounded-full bg-sky-900/60 flex items-center justify-center">
+                  <TwitterXIcon className="h-3 w-3 text-sky-400" />
+                </div>
+                <div className="min-w-0">
+                  {t.date && (
+                    <p className="text-[10px] font-sans text-muted-foreground mb-0.5">{t.date}</p>
+                  )}
+                  <p className="text-xs font-sans text-foreground/90 leading-relaxed break-words">{t.text}</p>
+                </div>
+              </div>
+            )) : [0, 1, 2].map(i => (
+              <div key={i} className="flex gap-2.5 px-3 py-2.5 animate-pulse">
+                <div className="shrink-0 mt-0.5 w-6 h-6 rounded-full bg-muted/40" />
+                <div className="flex-1 space-y-1.5 pt-0.5">
+                  <div className="h-2 bg-muted/40 rounded w-1/4" />
+                  <div className="h-2 bg-muted/40 rounded w-full" />
+                  <div className="h-2 bg-muted/40 rounded w-3/4" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {isDone && tweets.length === 0 && (
         <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
           <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
           <p className="text-xs font-sans text-emerald-500">Tweets imported and indexed successfully.</p>
