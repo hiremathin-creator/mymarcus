@@ -1085,7 +1085,7 @@ export default function Home() {
         >
           <div className="space-y-2">
             <h1 className="text-4xl md:text-5xl font-serif text-foreground tracking-tight">
-              {activeFolder ? `Ask about ${activeFolder.name}` : "Ask your knowledge base"}
+              {activeFolder ? `Ask about ${activeFolder.name}` : "Ask your Inner Council"}
             </h1>
             <p className="text-muted-foreground font-sans text-sm md:text-base">
               {hasDocuments
