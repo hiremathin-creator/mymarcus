@@ -5,15 +5,15 @@ description: How Twitter bearer tokens must be stored and used in this project
 
 # Twitter Bearer Token Usage
 
-When the user pastes a Twitter bearer token that contains URL-encoded chars (%2B, %3D), use the RAW form (not URL-decoded) in the Authorization header.
+The bearer token must be stored and used in its **raw URL-encoded form** (with %2B, %3D, etc.).
+Do NOT call `decodeURIComponent()` on `process.env.TWITTER_BEARER_TOKEN`.
 
-**Why:** During testing, `raw → 402 CreditsDepleted` (auth OK) while `decoded → 401 Unauthorized`. Twitter accepts percent-encoded bearer tokens in Authorization headers.
+**Why:** Twitter accepts percent-encoded bearer tokens in Authorization headers. The decoded form (with literal + and =) returns 401 Unauthorized. Raw form returns 200/402 correctly.
 
-**How to apply:** In `scrapeTwitterByHandle`, do NOT call `decodeURIComponent()` on `process.env.TWITTER_BEARER_TOKEN`. Store and use as-is.
+**How to apply:** Store the exact string the user pastes (with % encoding intact). The code in `scrapeTwitterByHandle` already uses `process.env.TWITTER_BEARER_TOKEN` directly — no decoding.
 
-**Current situation (June 2026):**
-- The user has an app properly attached to a Twitter Developer Project (client_id: 1978165634...)
-- Free tier gives 402 CreditsDepleted for timeline reads — requires Basic plan ($100/mo)
-- The bearer token stored may be invalid (401) — user needs to regenerate it from the portal
-- URL-based import via oEmbed (publish.twitter.com/oembed) works perfectly, no auth needed
-- Both handle-based (By Handle tab) and URL-based (By URL tab) are implemented in TwitterUpload component
+**Current status (June 2026):**
+- App is properly attached to a Twitter Developer Project
+- Twitter moved to pay-per-use credits; user has $25 credits — timeline reads work
+- Both handle-based (By Handle tab) and URL-based oEmbed (By URL tab) are implemented
+- Confirmed working: handle=naval, 5 tweets → status: ready, chunks: 1
