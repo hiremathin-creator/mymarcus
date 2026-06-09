@@ -4,6 +4,7 @@ import {
   useListDocuments,
   useListConversations,
   useDeleteConversation,
+  useDeleteDocument,
   useIngestText,
   useIngestYoutube,
   useIngestTwitter,
@@ -351,6 +352,136 @@ function PersonCategoryView({
   );
 }
 
+// --- TWITTER DOC EXPANDED VIEW ---
+function TwitterDocExpanded({ doc, onDeleted }: { doc: DocItem; onDeleted: () => void }) {
+  const queryClient = useQueryClient();
+  const deleteDoc = useDeleteDocument();
+  const [tweets, setTweets] = useState<{ date: string; text: string }[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (doc.status !== "ready") return;
+    setLoading(true);
+    fetch(`/api/documents/${doc.id}/chunks`)
+      .then(r => r.json())
+      .then((data: { chunks: { content: string }[] }) => {
+        const allText = data.chunks.map(c => c.content).join(" ");
+        const cleaned = allText.replace(/^@\w+ tweets\s*/i, "").trim();
+        const parsed: { date: string; text: string }[] = [];
+        const regex = /\[(\d{4}-\d{2}-\d{2})\]\s+((?:(?!\[\d{4}-\d{2}-\d{2}\]).)+)/g;
+        for (const m of cleaned.matchAll(regex)) {
+          const text = m[2].trim();
+          if (text.length > 0) parsed.push({ date: m[1], text });
+        }
+        if (parsed.length === 0 && cleaned.length > 0) {
+          for (const line of cleaned.split(/\n+/)) {
+            const t = line.trim();
+            if (t.length > 5) parsed.push({ date: "", text: t });
+          }
+        }
+        setTweets(parsed);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [doc.id, doc.status]);
+
+  const handleDelete = () => {
+    deleteDoc.mutate({ id: doc.id }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(1) });
+        onDeleted();
+      },
+    });
+  };
+
+  return (
+    <div className="rounded-xl border border-border/30 bg-card/30 overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-border/20">
+        <TwitterXIcon className="h-4 w-4 text-sky-400 shrink-0" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
+          {doc.status === "ready" && tweets.length > 0 && (
+            <p className="text-[11px] font-sans text-muted-foreground">{tweets.length} tweet{tweets.length !== 1 ? "s" : ""}</p>
+          )}
+          {doc.status === "processing" && (
+            <p className="text-[11px] font-sans text-amber-500">Indexing…</p>
+          )}
+          {doc.status === "failed" && (
+            <p className="text-[11px] font-sans text-destructive">Failed to index</p>
+          )}
+        </div>
+        {confirmDelete ? (
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-[11px] font-sans text-muted-foreground">Delete?</span>
+            <button
+              onClick={handleDelete}
+              disabled={deleteDoc.isPending}
+              className="text-[11px] font-sans text-destructive hover:underline disabled:opacity-50"
+            >
+              Yes
+            </button>
+            <button
+              onClick={() => setConfirmDelete(false)}
+              className="text-[11px] font-sans text-muted-foreground hover:underline"
+            >
+              No
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => setConfirmDelete(true)}
+            className="shrink-0 p-1.5 rounded-md text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 transition-colors"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Tweet feed */}
+      {doc.status === "ready" && (
+        <div className="divide-y divide-border/20">
+          {loading ? (
+            [0, 1, 2].map(i => (
+              <div key={i} className="flex gap-3 px-4 py-3 animate-pulse">
+                <div className="shrink-0 mt-0.5 w-6 h-6 rounded-full bg-muted/30" />
+                <div className="flex-1 space-y-1.5 pt-0.5">
+                  <div className="h-2 bg-muted/30 rounded w-1/4" />
+                  <div className="h-2 bg-muted/30 rounded w-full" />
+                  <div className="h-2 bg-muted/30 rounded w-3/4" />
+                </div>
+              </div>
+            ))
+          ) : tweets.length > 0 ? (
+            tweets.map((t, i) => (
+              <div key={i} className="flex gap-3 px-4 py-3 hover:bg-card/40 transition-colors">
+                <div className="shrink-0 mt-0.5 w-6 h-6 rounded-full bg-sky-900/50 flex items-center justify-center">
+                  <TwitterXIcon className="h-3 w-3 text-sky-400" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  {t.date && (
+                    <p className="text-[10px] font-sans text-muted-foreground mb-0.5">{t.date}</p>
+                  )}
+                  <p className="text-xs font-sans text-foreground/85 leading-relaxed break-words">{t.text}</p>
+                </div>
+              </div>
+            ))
+          ) : (
+            <p className="px-4 py-3 text-xs font-sans text-muted-foreground">No tweets found.</p>
+          )}
+        </div>
+      )}
+
+      {doc.status === "failed" && (
+        <p className="px-4 py-3 text-xs font-sans text-muted-foreground">
+          Indexing failed. Delete and try again.
+        </p>
+      )}
+    </div>
+  );
+}
+
 // --- CATEGORY CONTENT VIEW (docs for person + category) ---
 function CategoryContentView({
   folderName,
@@ -432,43 +563,47 @@ function CategoryContentView({
           </Button>
         </div>
       ) : (
-        <div className="space-y-2">
-          {docs.map(doc => (
-            <div
-              key={doc.id}
-              className="flex items-center gap-3 px-4 py-3 bg-card/40 border border-border/30 rounded-lg hover:bg-card/60 transition-colors group"
-            >
-              <span className={`shrink-0 ${catMeta.accent}`}>
-                {catMeta.icon}
-              </span>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
-                {doc.url && (
-                  <a
-                    href={doc.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={e => e.stopPropagation()}
-                    className="text-[11px] font-sans text-muted-foreground/60 hover:text-primary truncate block mt-0.5"
-                  >
-                    {doc.url}
-                  </a>
-                )}
+        <div className="space-y-3">
+          {docs.map(doc =>
+            category === "twitter" ? (
+              <TwitterDocExpanded key={doc.id} doc={doc} onDeleted={() => {}} />
+            ) : (
+              <div
+                key={doc.id}
+                className="flex items-center gap-3 px-4 py-3 bg-card/40 border border-border/30 rounded-lg hover:bg-card/60 transition-colors group"
+              >
+                <span className={`shrink-0 ${catMeta.accent}`}>
+                  {catMeta.icon}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
+                  {doc.url && (
+                    <a
+                      href={doc.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={e => e.stopPropagation()}
+                      className="text-[11px] font-sans text-muted-foreground/60 hover:text-primary truncate block mt-0.5"
+                    >
+                      {doc.url}
+                    </a>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {getStatusIcon(doc.status)}
+                  {doc.status === "ready" && (
+                    <span className="text-[10px] font-sans text-emerald-500">Indexed</span>
+                  )}
+                  {doc.status === "processing" && (
+                    <span className="text-[10px] font-sans text-amber-500">Processing…</span>
+                  )}
+                  {doc.status === "failed" && (
+                    <span className="text-[10px] font-sans text-destructive">Failed</span>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {getStatusIcon(doc.status)}
-                {doc.status === "ready" && (
-                  <span className="text-[10px] font-sans text-emerald-500">Indexed</span>
-                )}
-                {doc.status === "processing" && (
-                  <span className="text-[10px] font-sans text-amber-500">Processing…</span>
-                )}
-                {doc.status === "failed" && (
-                  <span className="text-[10px] font-sans text-destructive">Failed</span>
-                )}
-              </div>
-            </div>
-          ))}
+            )
+          )}
         </div>
       )}
     </motion.div>
@@ -641,7 +776,6 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const [phase, setPhase] = useState<"idle" | "submitting" | "polling" | "done" | "failed">("idle");
   const [error, setError] = useState<string | null>(null);
   const [docId, setDocId] = useState<number | null>(null);
-  const [tweets, setTweets] = useState<{ date: string; text: string }[]>([]);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const parsedUrls = urlsText
@@ -681,29 +815,6 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
           stopPolling();
           queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
           toast({ title: "Tweets indexed", description: successMsg });
-          // Fetch and parse chunk content to display tweets
-          try {
-            const res = await fetch(`/api/documents/${id}/chunks`);
-            const data = await res.json() as { chunks: { content: string }[] };
-            const allText = data.chunks.map((c: { content: string }) => c.content).join(" ");
-            // Remove header line e.g. "@naval tweets"
-            const cleaned = allText.replace(/^@\w+ tweets\s*/i, "").trim();
-            const parsed: { date: string; text: string }[] = [];
-            // Tweets may be stored as "[YYYY-MM-DD] text [YYYY-MM-DD] text..."
-            const regex = /\[(\d{4}-\d{2}-\d{2})\]\s+((?:(?!\[\d{4}-\d{2}-\d{2}\]).)+)/g;
-            for (const m of cleaned.matchAll(regex)) {
-              const text = m[2].trim();
-              if (text.length > 0) parsed.push({ date: m[1], text });
-            }
-            // Fallback: if no date-prefixed tweets (e.g. oEmbed), show as single block lines
-            if (parsed.length === 0 && cleaned.length > 0) {
-              for (const line of cleaned.split(/\n+/)) {
-                const t = line.trim();
-                if (t.length > 5) parsed.push({ date: "", text: t });
-              }
-            }
-            setTweets(parsed);
-          } catch { /* show done state without tweets */ }
           setPhase("done");
         } else if (doc.status === "failed") {
           stopPolling();
@@ -833,43 +944,10 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
         </div>
       )}
 
-      {/* Tweet preview — skeleton while polling, real cards when done */}
-      {(phase === "polling" || (isDone && tweets.length > 0)) && (
-        <div className="space-y-2">
-          <p className="text-[11px] font-sans text-muted-foreground uppercase tracking-wide">
-            {isDone ? `${tweets.length} tweets indexed` : "Indexing tweets…"}
-          </p>
-          <div className="max-h-56 overflow-y-auto rounded-lg border border-border/40 divide-y divide-border/30 bg-background/30">
-            {isDone ? tweets.map((t, i) => (
-              <div key={i} className="flex gap-2.5 px-3 py-2.5">
-                <div className="shrink-0 mt-0.5 w-6 h-6 rounded-full bg-sky-900/60 flex items-center justify-center">
-                  <TwitterXIcon className="h-3 w-3 text-sky-400" />
-                </div>
-                <div className="min-w-0">
-                  {t.date && (
-                    <p className="text-[10px] font-sans text-muted-foreground mb-0.5">{t.date}</p>
-                  )}
-                  <p className="text-xs font-sans text-foreground/90 leading-relaxed break-words">{t.text}</p>
-                </div>
-              </div>
-            )) : [0, 1, 2].map(i => (
-              <div key={i} className="flex gap-2.5 px-3 py-2.5 animate-pulse">
-                <div className="shrink-0 mt-0.5 w-6 h-6 rounded-full bg-muted/40" />
-                <div className="flex-1 space-y-1.5 pt-0.5">
-                  <div className="h-2 bg-muted/40 rounded w-1/4" />
-                  <div className="h-2 bg-muted/40 rounded w-full" />
-                  <div className="h-2 bg-muted/40 rounded w-3/4" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {isDone && tweets.length === 0 && (
+      {isDone && (
         <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
           <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
-          <p className="text-xs font-sans text-emerald-500">Tweets imported and indexed successfully.</p>
+          <p className="text-xs font-sans text-emerald-500">Tweets imported and indexed. Find them in the person's Twitter folder.</p>
         </div>
       )}
 
