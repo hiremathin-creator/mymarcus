@@ -1224,7 +1224,7 @@ export default function Home() {
             </h1>
             <p className="text-muted-foreground font-sans text-sm md:text-base">
               {hasDocuments
-                ? "Your knowledge base is ready. Ask anything grounded in what you've uploaded."
+                ? "Your curated knowledge group. Go ahead, prompt in!"
                 : "Add content below, then ask questions grounded strictly in that material."}
             </p>
           </div>
