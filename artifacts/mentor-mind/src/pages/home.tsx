@@ -1293,7 +1293,7 @@ export default function Home() {
             onAddContent={() => setOpenCategory("others")}
           />
         ) : (
-          // Default home: 4 upload boxes + sessions
+          // Default home: how-it-works + upload boxes + sessions
           <motion.div
             key="home"
             initial={{ opacity: 0 }}
@@ -1301,6 +1301,69 @@ export default function Home() {
             exit={{ opacity: 0 }}
             className="max-w-4xl mx-auto w-full px-4 pb-12"
           >
+            {/* How it works */}
+            <div className="mb-10">
+              <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-5">
+                How it works
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[
+                  {
+                    step: "01",
+                    icon: (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-6 w-6">
+                        <circle cx="12" cy="8" r="4" />
+                        <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+                        <path d="M19 8h2M21 8l-2 2M21 8l-2-2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    ),
+                    title: "Add People",
+                    desc: "Create a folder for each person — a mentor, a thinker, a founder, or yourself. Your Inner Council starts here.",
+                  },
+                  {
+                    step: "02",
+                    icon: (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-6 w-6">
+                        <path d="M12 3v12M8 11l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                        <path d="M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1" strokeLinecap="round" />
+                      </svg>
+                    ),
+                    title: "Upload Their Content",
+                    desc: "Add YouTube videos, articles, tweets, or paste raw text into each person's folder to build their knowledge profile.",
+                  },
+                  {
+                    step: "03",
+                    icon: (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-6 w-6">
+                        <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" strokeLinecap="round" strokeLinejoin="round" />
+                        <path d="M8 10h8M8 14h5" strokeLinecap="round" />
+                      </svg>
+                    ),
+                    title: "Ask Anything",
+                    desc: "Type a question and get answers grounded strictly in what you've uploaded — no filler, no hallucination.",
+                  },
+                ].map(({ step, icon, title, desc }) => (
+                  <div
+                    key={step}
+                    className="relative flex flex-col gap-3 p-5 rounded-xl border border-border/30 bg-card/30"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="p-2 rounded-lg bg-background/60 text-muted-foreground border border-border/30">
+                        {icon}
+                      </div>
+                      <span className="font-serif text-3xl text-muted-foreground/20 leading-none select-none">
+                        {step}
+                      </span>
+                    </div>
+                    <div>
+                      <p className="font-serif text-sm font-medium text-foreground mb-1">{title}</p>
+                      <p className="font-sans text-xs text-muted-foreground leading-relaxed">{desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
               Add to knowledge base
             </p>
