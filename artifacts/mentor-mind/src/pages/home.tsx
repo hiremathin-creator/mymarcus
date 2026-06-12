@@ -104,7 +104,7 @@ const BROWSE_CATEGORIES: {
   {
     id: "others",
     label: "Others",
-    description: "Podcasts & notes",
+    description: "Record conversations, voice notes & more",
     icon: <MoreHorizontal className="h-6 w-6" />,
     accent: "text-purple-400",
     border: "hover:border-purple-500/40 hover:bg-purple-500/5",
