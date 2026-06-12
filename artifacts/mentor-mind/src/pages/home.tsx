@@ -150,7 +150,7 @@ const UPLOAD_CATEGORIES: {
   {
     id: "others",
     label: "Others",
-    description: "Podcasts, notes, anything else",
+    description: "Notes & anything else",
     icon: <MoreHorizontal className="h-6 w-6" />,
     color: "hover:border-purple-500/40 hover:bg-purple-500/5 group-hover:text-purple-400",
   },
