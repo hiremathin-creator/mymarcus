@@ -333,9 +333,7 @@ function PersonCategoryView({
               <div>
                 <p className="font-serif text-sm font-medium text-foreground">{cat.label}</p>
                 <p className="font-sans text-xs text-muted-foreground mt-0.5 leading-snug">
-                  {count > 0
-                    ? `${count} item${count !== 1 ? "s" : ""}`
-                    : "Add content"}
+                  {count > 0 ? `${count} item${count !== 1 ? "s" : ""}` : cat.description}
                 </p>
               </div>
             </motion.button>
