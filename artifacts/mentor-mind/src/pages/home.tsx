@@ -16,7 +16,7 @@ import {
   ArrowRight, FileText, Youtube, Loader2, Trash2,
   MessageSquare, CalendarDays, CheckCircle2, XCircle,
   Clock, Upload, BookOpen, Newspaper, MoreHorizontal,
-  User, Globe, ChevronLeft, Users,
+  User, Globe, ChevronLeft, Users, Mic, Square,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -976,6 +976,199 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   );
 }
 
+// --- OTHERS UPLOAD (record + notes) ---
+function OthersUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const ingestText = useIngestText();
+
+  // Recording state
+  const [recPhase, setRecPhase] = useState<"idle" | "recording" | "uploading" | "done" | "failed">("idle");
+  const [recTitle, setRecTitle] = useState("");
+  const [recSeconds, setRecSeconds] = useState(0);
+  const [recError, setRecError] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Notes state
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteContent, setNoteContent] = useState("");
+
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
+
+  const formatTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+
+  const startRecording = async () => {
+    setRecError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mr = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "audio/mp4" });
+      chunksRef.current = [];
+      mr.ondataavailable = e => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      mr.onstop = () => stream.getTracks().forEach(t => t.stop());
+      mr.start(250);
+      mediaRecorderRef.current = mr;
+      setRecSeconds(0);
+      setRecPhase("recording");
+      timerRef.current = setInterval(() => setRecSeconds(s => s + 1), 1000);
+    } catch {
+      setRecError("Microphone access denied. Please allow microphone access and try again.");
+    }
+  };
+
+  const stopRecording = () => {
+    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+    mediaRecorderRef.current?.stop();
+    setRecPhase("uploading");
+    setTimeout(() => uploadAudio(), 400); // wait for final chunks
+  };
+
+  const uploadAudio = async () => {
+    const blob = new Blob(chunksRef.current, { type: chunksRef.current[0]?.type || "audio/webm" });
+    if (blob.size < 1000) {
+      setRecError("Recording too short — please record at least a few seconds.");
+      setRecPhase("idle");
+      return;
+    }
+    const ext = blob.type.includes("mp4") ? "mp4" : "webm";
+    const formData = new FormData();
+    formData.append("audio", blob, `recording.${ext}`);
+    const title = recTitle.trim() || `Recording ${new Date().toLocaleDateString()}`;
+    formData.append("title", title);
+    try {
+      const res = await fetch(`/api/mentors/${WORKSPACE_MENTOR_ID}/ingest/audio`, { method: "POST", body: formData });
+      if (!res.ok) throw new Error(await res.text());
+      const doc = await res.json() as { id: number };
+      invalidate();
+      toast({ title: "Transcribing…", description: "Your recording is being transcribed and indexed." });
+      setRecPhase("done");
+      onDone([doc.id]);
+    } catch (err) {
+      setRecError(String(err));
+      setRecPhase("failed");
+    }
+  };
+
+  const handleNoteSubmit = () => {
+    if (!noteTitle.trim() || noteContent.trim().length < 10) return;
+    ingestText.mutate(
+      { id: WORKSPACE_MENTOR_ID, data: { title: noteTitle.trim(), content: noteContent.trim() } },
+      {
+        onSuccess: (data) => {
+          invalidate();
+          toast({ title: "Note saved", description: "Your note is being indexed." });
+          onDone([(data as { id: number }).id]);
+        },
+        onError: () => toast({ variant: "destructive", title: "Failed", description: "Could not save the note." }),
+      }
+    );
+  };
+
+  return (
+    <Tabs defaultValue="record" className="w-full">
+      <TabsList className="grid grid-cols-2 h-9 bg-card border border-border/50 font-sans p-0.5 mb-5">
+        <TabsTrigger value="record" className="text-xs data-[state=active]:bg-background h-7">
+          <Mic className="mr-1.5 h-3.5 w-3.5" /> Record
+        </TabsTrigger>
+        <TabsTrigger value="notes" className="text-xs data-[state=active]:bg-background h-7">
+          <FileText className="mr-1.5 h-3.5 w-3.5" /> Notes
+        </TabsTrigger>
+      </TabsList>
+
+      {/* Record tab */}
+      <TabsContent value="record" className="mt-0 space-y-4">
+        <input
+          value={recTitle}
+          onChange={e => setRecTitle(e.target.value)}
+          placeholder="Conversation title (optional)"
+          disabled={recPhase === "recording" || recPhase === "uploading"}
+          className="w-full bg-background/50 border border-border/50 rounded-md px-3 py-2 text-sm font-sans outline-none focus:ring-1 focus:ring-primary/60 disabled:opacity-50"
+        />
+
+        <div className="flex flex-col items-center gap-4 py-6">
+          {recPhase === "idle" || recPhase === "failed" ? (
+            <button
+              onClick={startRecording}
+              className="w-20 h-20 rounded-full bg-primary/10 border-2 border-primary/40 flex items-center justify-center hover:bg-primary/20 transition-all hover:scale-105 active:scale-95"
+            >
+              <Mic className="h-8 w-8 text-primary" />
+            </button>
+          ) : recPhase === "recording" ? (
+            <button
+              onClick={stopRecording}
+              className="w-20 h-20 rounded-full bg-destructive/10 border-2 border-destructive/50 flex items-center justify-center hover:bg-destructive/20 transition-all relative"
+            >
+              <span className="absolute inset-0 rounded-full bg-destructive/20 animate-ping" />
+              <Square className="h-7 w-7 text-destructive fill-destructive" />
+            </button>
+          ) : recPhase === "uploading" ? (
+            <div className="w-20 h-20 rounded-full bg-muted/30 border-2 border-border/50 flex items-center justify-center">
+              <Loader2 className="h-8 w-8 text-muted-foreground animate-spin" />
+            </div>
+          ) : (
+            <div className="w-20 h-20 rounded-full bg-emerald-500/10 border-2 border-emerald-500/30 flex items-center justify-center">
+              <CheckCircle2 className="h-8 w-8 text-emerald-500" />
+            </div>
+          )}
+
+          <div className="text-center space-y-1">
+            {recPhase === "idle" && <p className="text-sm font-sans text-muted-foreground">Tap to start recording</p>}
+            {recPhase === "recording" && (
+              <>
+                <p className="font-mono text-2xl text-foreground tabular-nums">{formatTime(recSeconds)}</p>
+                <p className="text-xs font-sans text-muted-foreground">Tap the stop button when done</p>
+              </>
+            )}
+            {recPhase === "uploading" && <p className="text-sm font-sans text-muted-foreground">Transcribing…</p>}
+            {recPhase === "done" && <p className="text-sm font-sans text-emerald-500">Transcription complete!</p>}
+            {recPhase === "failed" && <p className="text-xs font-sans text-muted-foreground">Try again</p>}
+          </div>
+        </div>
+
+        {recError && (
+          <div className="flex items-start gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+            <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+            <p className="text-xs font-sans text-destructive leading-relaxed">{recError}</p>
+          </div>
+        )}
+
+        <p className="text-[10px] font-sans text-muted-foreground text-center leading-relaxed">
+          Conversation will be transcribed with speaker detection and indexed into your knowledge base
+        </p>
+      </TabsContent>
+
+      {/* Notes tab */}
+      <TabsContent value="notes" className="mt-0 space-y-4">
+        <input
+          value={noteTitle}
+          onChange={e => setNoteTitle(e.target.value)}
+          placeholder="Note title *"
+          className="w-full bg-background/50 border border-border/50 rounded-md px-3 py-2 text-sm font-sans outline-none focus:ring-1 focus:ring-primary/60"
+        />
+        <Textarea
+          value={noteContent}
+          onChange={e => setNoteContent(e.target.value)}
+          placeholder="Paste or type your notes here…"
+          className="min-h-[140px] resize-none bg-background/50 border-border/50 text-sm font-sans"
+        />
+        <div className="flex justify-end">
+          <Button
+            size="sm"
+            className="font-sans text-xs"
+            onClick={handleNoteSubmit}
+            disabled={!noteTitle.trim() || noteContent.trim().length < 10 || ingestText.isPending}
+          >
+            {ingestText.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : null}
+            Save Note
+          </Button>
+        </div>
+      </TabsContent>
+    </Tabs>
+  );
+}
+
 // --- CONTENT UPLOAD (text / file) ---
 function ContentUpload({
   category,
@@ -1493,6 +1686,10 @@ export default function Home() {
             ) : openCategory === "twitter" ? (
               <motion.div key="twitter" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <TwitterUpload onDone={handleUploadDone} />
+              </motion.div>
+            ) : openCategory === "others" ? (
+              <motion.div key="others" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <OthersUpload onDone={handleUploadDone} />
               </motion.div>
             ) : openCategory !== null ? (
               <motion.div key={openCategory} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>

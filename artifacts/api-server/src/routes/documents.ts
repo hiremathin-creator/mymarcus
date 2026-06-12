@@ -346,6 +346,76 @@ router.post("/mentors/:id/ingest/file", upload.single("file"), async (req, res):
   })();
 });
 
+router.post("/mentors/:id/ingest/audio", upload.single("audio"), async (req, res): Promise<void> => {
+  const mentorId = parseInt(String(req.params.id), 10);
+  if (isNaN(mentorId)) { res.status(400).json({ error: "Invalid mentor id" }); return; }
+
+  const file = req.file;
+  if (!file) { res.status(400).json({ error: "No audio file uploaded" }); return; }
+
+  const [mentor] = await db.select().from(mentorsTable).where(eq(mentorsTable.id, mentorId));
+  if (!mentor) { res.status(404).json({ error: "Mentor not found" }); return; }
+
+  const rawTitle = req.body?.title;
+  const customTitle = Array.isArray(rawTitle) ? String(rawTitle[0] ?? "").trim() : typeof rawTitle === "string" ? rawTitle.trim() : "";
+  const title = (customTitle || `Recording ${new Date().toLocaleDateString()}`).slice(0, 120);
+
+  const [doc] = await db
+    .insert(documentsTable)
+    .values({ mentorId, title, sourceType: "text", sourceUrl: null, status: "processing", chunkCount: 0 })
+    .returning();
+
+  res.status(201).json({ ...doc, chunkCount: 0 });
+
+  (async () => {
+    try {
+      const { openai } = await import("@workspace/integrations-openai-ai-server");
+
+      // Transcribe with Whisper
+      const audioFile = new File([file.buffer as unknown as Uint8Array<ArrayBuffer>], file.originalname || "recording.webm", { type: file.mimetype || "audio/webm" });
+      const transcription = await openai.audio.transcriptions.create({
+        file: audioFile,
+        model: "whisper-1",
+        response_format: "text",
+      });
+
+      if (!transcription || !transcription.trim()) throw new Error("No speech detected in the recording");
+
+      // Diarize with GPT
+      const diarization = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are a conversation transcript formatter. Given a raw transcript, identify distinct speakers by analyzing turn-taking, topic shifts, and speech patterns. Format the output as:
+
+Speaker 1: [their words]
+Speaker 2: [their words]
+Speaker 1: [their words]
+...
+
+If there is only one speaker, format as:
+Speaker 1: [their words]
+
+Preserve the complete transcript content. Return only the formatted transcript, no other commentary.`,
+          },
+          { role: "user", content: String(transcription) },
+        ],
+      });
+
+      const formatted = diarization.choices[0]?.message?.content?.trim() ?? String(transcription);
+      const content = `${title}\n\n${formatted}`;
+      await processAndChunkDocument(doc.id, mentorId, content);
+    } catch (err) {
+      logger.error({ err, documentId: doc.id }, "Failed to transcribe audio");
+      await db
+        .update(documentsTable)
+        .set({ status: "failed", errorMessage: String(err) })
+        .where(eq(documentsTable.id, doc.id));
+    }
+  })();
+});
+
 router.get("/documents/:id/chunks", async (req, res): Promise<void> => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid document id" }); return; }
