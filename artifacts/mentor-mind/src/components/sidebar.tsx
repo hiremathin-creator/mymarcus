@@ -8,6 +8,7 @@ import { useDocumentFolders } from "@/hooks/use-document-folders";
 
 interface SidebarProps {
   isOpen: boolean;
+  isMobile: boolean;
   onClose: () => void;
 }
 
@@ -16,12 +17,13 @@ interface FolderRowProps {
   name: string;
   isActive: boolean;
   docCount: number;
+  isMobile: boolean;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
   onClick: () => void;
 }
 
-function FolderRow({ id, name, isActive, docCount, onRename, onDelete, onClick }: FolderRowProps) {
+function FolderRow({ id, name, isActive, docCount, isMobile, onRename, onDelete, onClick }: FolderRowProps) {
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState(name);
   const [hovered, setHovered] = useState(false);
@@ -38,10 +40,14 @@ function FolderRow({ id, name, isActive, docCount, onRename, onDelete, onClick }
     setEditing(false);
   };
 
+  // On mobile always show actions; on desktop show on hover
+  const showActions = isMobile || hovered;
+
   return (
     <div
       className={cn(
-        "group flex items-center gap-2 px-2 py-[6px] mx-1 rounded-md transition-colors cursor-pointer select-none",
+        "group flex items-center gap-2 px-2 mx-1 rounded-md transition-colors cursor-pointer select-none",
+        isMobile ? "py-2.5 min-h-[44px]" : "py-[6px]",
         isActive
           ? "bg-primary/10 text-primary"
           : "hover:bg-accent/50 text-foreground/80"
@@ -68,30 +74,36 @@ function FolderRow({ id, name, isActive, docCount, onRename, onDelete, onClick }
       ) : (
         <span
           className={cn("flex-1 min-w-0 truncate text-xs font-sans", isActive ? "text-primary font-medium" : "text-foreground/80")}
-          onDoubleClick={e => { e.stopPropagation(); setEditing(true); }}
+          onDoubleClick={e => { if (!isMobile) { e.stopPropagation(); setEditing(true); } }}
         >
           {name}
         </span>
       )}
 
-      {docCount > 0 && !hovered && !editing && (
+      {docCount > 0 && !showActions && !editing && (
         <span className={cn("text-[10px] font-sans shrink-0", isActive ? "text-primary/70" : "text-muted-foreground/50")}>
           {docCount}
         </span>
       )}
 
-      {hovered && !editing && (
+      {showActions && !editing && (
         <div className="flex items-center gap-0.5 shrink-0" onClick={e => e.stopPropagation()}>
           <button
-            onClick={() => setEditing(true)}
-            className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+            onClick={e => { e.stopPropagation(); setEditing(true); }}
+            className={cn(
+              "rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-colors",
+              isMobile ? "p-1.5" : "p-0.5"
+            )}
             title="Rename"
           >
             <Pencil className="h-3 w-3" />
           </button>
           <button
-            onClick={() => onDelete(id)}
-            className="p-0.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+            onClick={e => { e.stopPropagation(); onDelete(id); }}
+            className={cn(
+              "rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors",
+              isMobile ? "p-1.5" : "p-0.5"
+            )}
             title="Delete"
           >
             <Trash2 className="h-3 w-3" />
@@ -102,7 +114,7 @@ function FolderRow({ id, name, isActive, docCount, onRename, onDelete, onClick }
   );
 }
 
-export function Sidebar({ isOpen, onClose }: SidebarProps) {
+export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
   const { folders, addFolder, renameFolder, deleteFolder } = useFolders();
   const { getDocIdsForFolder } = useDocumentFolders();
   const [, setLocation] = useLocation();
@@ -122,11 +134,111 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   const handleFolderClick = (id: string) => {
     setLocation(`/?view=people&folder=${encodeURIComponent(id)}`);
+    if (isMobile) onClose();
   };
 
   const handlePeopleClick = () => {
     setLocation("/?view=people");
+    if (isMobile) onClose();
   };
+
+  const sidebarContent = (
+    <>
+      <div className="flex items-center justify-between px-3 h-10 border-b border-border/30 shrink-0">
+        <span className="text-[10px] font-sans font-semibold uppercase tracking-widest text-muted-foreground">
+          Library
+        </span>
+        <div className="flex items-center gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 text-muted-foreground hover:text-foreground"
+            onClick={() => setAddingFolder(true)}
+            title="Add person"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 text-muted-foreground hover:text-foreground"
+            onClick={onClose}
+            title="Close"
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto min-h-0 py-2">
+        <button
+          onClick={handlePeopleClick}
+          className={cn(
+            "flex items-center gap-1.5 px-3 mb-1 w-full text-left rounded-sm transition-colors py-0.5",
+            isInPeopleHub
+              ? "text-primary"
+              : "text-muted-foreground/50 hover:text-muted-foreground"
+          )}
+        >
+          <Users className="h-2.5 w-2.5 shrink-0" />
+          <span className="text-[9px] font-sans font-semibold uppercase tracking-widest">People</span>
+        </button>
+
+        {folders.map(folder => (
+          <FolderRow
+            key={folder.id}
+            id={folder.id}
+            name={folder.name}
+            isActive={activeFolderId === folder.id}
+            docCount={getDocIdsForFolder(folder.id).size}
+            isMobile={isMobile}
+            onRename={renameFolder}
+            onDelete={deleteFolder}
+            onClick={() => handleFolderClick(folder.id)}
+          />
+        ))}
+
+        {addingFolder ? (
+          <div className="flex items-center gap-2 px-2 py-[6px] mx-1">
+            <User className="h-3.5 w-3.5 text-primary/50 shrink-0" />
+            <input
+              autoFocus
+              value={newFolderName}
+              onChange={e => setNewFolderName(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === "Enter") handleAdd();
+                if (e.key === "Escape") { setAddingFolder(false); setNewFolderName(""); }
+              }}
+              onBlur={handleAdd}
+              placeholder="Name…"
+              className="flex-1 min-w-0 bg-transparent border-b border-primary/60 text-xs font-sans outline-none text-foreground placeholder:text-muted-foreground/50 pb-0.5"
+            />
+          </div>
+        ) : (
+          <button
+            onClick={() => setAddingFolder(true)}
+            className={cn(
+              "flex items-center gap-2 px-2 mx-1 w-[calc(100%-8px)] rounded-md text-muted-foreground/60 hover:text-muted-foreground hover:bg-accent/40 transition-colors",
+              isMobile ? "py-2.5 min-h-[44px]" : "py-[6px]"
+            )}
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span className="text-xs font-sans">Add person</span>
+          </button>
+        )}
+      </div>
+    </>
+  );
+
+  if (!isOpen) return null;
+
+  if (isMobile) {
+    return (
+      <aside className="fixed inset-y-0 left-0 z-50 w-72 bg-card/95 backdrop-blur-md border-r border-border/40 flex flex-col shadow-2xl">
+        {sidebarContent}
+      </aside>
+    );
+  }
 
   return (
     <aside
@@ -135,90 +247,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         isOpen ? "w-60" : "w-0"
       )}
     >
-      {isOpen && (
-        <>
-          <div className="flex items-center justify-between px-3 h-10 border-b border-border/30 shrink-0">
-            <span className="text-[10px] font-sans font-semibold uppercase tracking-widest text-muted-foreground">
-              Library
-            </span>
-            <div className="flex items-center gap-0.5">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                onClick={() => setAddingFolder(true)}
-                title="Add person"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                onClick={onClose}
-                title="Close"
-              >
-                <X className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto min-h-0 py-2">
-            {/* People Header — clickable */}
-            <button
-              onClick={handlePeopleClick}
-              className={cn(
-                "flex items-center gap-1.5 px-3 mb-1 w-full text-left rounded-sm transition-colors py-0.5",
-                isInPeopleHub
-                  ? "text-primary"
-                  : "text-muted-foreground/50 hover:text-muted-foreground"
-              )}
-            >
-              <Users className="h-2.5 w-2.5 shrink-0" />
-              <span className="text-[9px] font-sans font-semibold uppercase tracking-widest">People</span>
-            </button>
-
-            {folders.map(folder => (
-              <FolderRow
-                key={folder.id}
-                id={folder.id}
-                name={folder.name}
-                isActive={activeFolderId === folder.id}
-                docCount={getDocIdsForFolder(folder.id).size}
-                onRename={renameFolder}
-                onDelete={deleteFolder}
-                onClick={() => handleFolderClick(folder.id)}
-              />
-            ))}
-
-            {addingFolder ? (
-              <div className="flex items-center gap-2 px-2 py-[6px] mx-1">
-                <User className="h-3.5 w-3.5 text-primary/50 shrink-0" />
-                <input
-                  autoFocus
-                  value={newFolderName}
-                  onChange={e => setNewFolderName(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === "Enter") handleAdd();
-                    if (e.key === "Escape") { setAddingFolder(false); setNewFolderName(""); }
-                  }}
-                  onBlur={handleAdd}
-                  placeholder="Name…"
-                  className="flex-1 min-w-0 bg-transparent border-b border-primary/60 text-xs font-sans outline-none text-foreground placeholder:text-muted-foreground/50 pb-0.5"
-                />
-              </div>
-            ) : (
-              <button
-                onClick={() => setAddingFolder(true)}
-                className="flex items-center gap-2 px-2 py-[6px] mx-1 w-[calc(100%-8px)] rounded-md text-muted-foreground/60 hover:text-muted-foreground hover:bg-accent/40 transition-colors"
-              >
-                <Plus className="h-3.5 w-3.5 shrink-0" />
-                <span className="text-xs font-sans">Add person</span>
-              </button>
-            )}
-          </div>
-        </>
-      )}
+      {sidebarContent}
     </aside>
   );
 }

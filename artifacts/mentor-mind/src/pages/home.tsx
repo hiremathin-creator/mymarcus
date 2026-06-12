@@ -1209,17 +1209,17 @@ export default function Home() {
   const folderDocs = (documents ?? []).filter(d => folderDocIds.has(d.id)) as DocItem[];
 
   return (
-    <div className="flex flex-col min-h-[calc(100vh-57px)]">
+    <div className="flex flex-col min-h-[calc(100dvh-57px)]">
       {/* Hero / Prompt */}
-      <div className="flex flex-col items-center justify-center px-4 pt-14 pb-10">
+      <div className="flex flex-col items-center justify-center px-4 pt-8 md:pt-14 pb-6 md:pb-10">
         <motion.div
-          className="w-full max-w-2xl space-y-7 text-center"
+          className="w-full max-w-2xl space-y-4 md:space-y-7 text-center"
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4 }}
         >
           <div className="space-y-2">
-            <h1 className="text-4xl md:text-5xl font-serif text-foreground tracking-tight">
+            <h1 className="text-3xl md:text-5xl font-serif text-foreground tracking-tight">
               {activeFolder ? `Ask about ${activeFolder.name}` : "Ask your Inner Council"}
             </h1>
             <p className="text-muted-foreground font-sans text-sm md:text-base">

@@ -140,7 +140,7 @@ export default function Conversation() {
   const { messages } = conversation;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-57px)]">
+    <div className="flex flex-col h-[calc(100dvh-57px)]">
       {/* Header */}
       <div className="flex items-center gap-3 px-4 h-12 border-b border-border/40 bg-card/30 backdrop-blur-sm shrink-0">
         <Link href="/" className="text-muted-foreground hover:text-foreground transition-colors p-1.5 rounded hover:bg-accent">
@@ -225,14 +225,14 @@ export default function Conversation() {
       </div>
 
       {/* Input */}
-      <div className="px-4 py-3 bg-card/40 border-t border-border/40 backdrop-blur-md shrink-0">
+      <div className="px-3 md:px-4 py-3 bg-card/40 border-t border-border/40 backdrop-blur-md shrink-0 pb-[env(safe-area-inset-bottom,12px)]">
         <div className="max-w-3xl mx-auto relative">
           <Textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Ask a follow-up question…"
-            className="pr-12 min-h-[56px] max-h-40 resize-none bg-background/80 border-border py-3.5 text-sm font-sans"
+            placeholder="Ask a follow-up…"
+            className="pr-12 min-h-[52px] max-h-32 resize-none bg-background/80 border-border py-3.5 text-sm font-sans"
             disabled={isStreaming}
           />
           <Button
@@ -244,7 +244,7 @@ export default function Conversation() {
             <Send className="h-3.5 w-3.5" />
           </Button>
         </div>
-        <p className="text-center text-[10px] font-sans text-muted-foreground uppercase tracking-wider mt-2">
+        <p className="text-center text-[10px] font-sans text-muted-foreground uppercase tracking-wider mt-2 hidden sm:block">
           Answers drawn strictly from your knowledge base
         </p>
       </div>
