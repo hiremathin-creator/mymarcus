@@ -373,12 +373,13 @@ router.post("/mentors/:id/ingest/audio", upload.single("audio"), async (req, res
 
       // Transcribe with Whisper
       const audioFile = new File([file.buffer as unknown as Uint8Array<ArrayBuffer>], file.originalname || "recording.webm", { type: file.mimetype || "audio/webm" });
-      const transcription = await openai.audio.transcriptions.create({
+      const transcriptionResult = await openai.audio.transcriptions.create({
         file: audioFile,
-        model: "whisper-1",
-        response_format: "text",
+        model: "gpt-4o-mini-transcribe",
+        response_format: "json",
       });
 
+      const transcription = transcriptionResult.text;
       if (!transcription || !transcription.trim()) throw new Error("No speech detected in the recording");
 
       // Diarize with GPT
