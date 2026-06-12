@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { createRequire } from "node:module";
 import { db, documentsTable, mentorsTable, documentChunksTable } from "@workspace/db";
 import {
@@ -16,6 +16,7 @@ import {
 } from "@workspace/api-zod";
 import { processAndChunkDocument, scrapeUrl, scrapeYoutube, scrapeTwitterByHandle, scrapeTwitterUrls } from "../lib/ingestion";
 import { logger } from "../lib/logger";
+import { requireAuth } from "../middlewares/requireAuth";
 import multer from "multer";
 
 const _require = createRequire(import.meta.url);
@@ -23,18 +24,25 @@ const _require = createRequire(import.meta.url);
 const router: IRouter = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
-router.get("/mentors/:id/documents", async (req, res): Promise<void> => {
+type AuthedRequest = { userId: string };
+
+async function getMentorForUser(mentorId: number, userId: string) {
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(and(eq(mentorsTable.id, mentorId), eq(mentorsTable.userId, userId)));
+  return mentor;
+}
+
+router.get("/mentors/:id/documents", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = ListDocumentsParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
     return;
   }
 
-  const [mentor] = await db
-    .select()
-    .from(mentorsTable)
-    .where(eq(mentorsTable.id, params.data.id));
-
+  const mentor = await getMentorForUser(params.data.id, userId);
   if (!mentor) {
     res.status(404).json({ error: "Mentor not found" });
     return;
@@ -49,7 +57,8 @@ router.get("/mentors/:id/documents", async (req, res): Promise<void> => {
   res.json(docs.map((d) => ({ ...d, chunkCount: d.chunkCount ?? 0 })));
 });
 
-router.post("/mentors/:id/documents", async (req, res): Promise<void> => {
+router.post("/mentors/:id/documents", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = IngestTextParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -62,11 +71,7 @@ router.post("/mentors/:id/documents", async (req, res): Promise<void> => {
     return;
   }
 
-  const [mentor] = await db
-    .select()
-    .from(mentorsTable)
-    .where(eq(mentorsTable.id, params.data.id));
-
+  const mentor = await getMentorForUser(params.data.id, userId);
   if (!mentor) {
     res.status(404).json({ error: "Mentor not found" });
     return;
@@ -91,7 +96,8 @@ router.post("/mentors/:id/documents", async (req, res): Promise<void> => {
   });
 });
 
-router.post("/mentors/:id/ingest/url", async (req, res): Promise<void> => {
+router.post("/mentors/:id/ingest/url", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = IngestUrlParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -104,11 +110,7 @@ router.post("/mentors/:id/ingest/url", async (req, res): Promise<void> => {
     return;
   }
 
-  const [mentor] = await db
-    .select()
-    .from(mentorsTable)
-    .where(eq(mentorsTable.id, params.data.id));
-
+  const mentor = await getMentorForUser(params.data.id, userId);
   if (!mentor) {
     res.status(404).json({ error: "Mentor not found" });
     return;
@@ -145,7 +147,8 @@ router.post("/mentors/:id/ingest/url", async (req, res): Promise<void> => {
   })();
 });
 
-router.post("/mentors/:id/ingest/youtube", async (req, res): Promise<void> => {
+router.post("/mentors/:id/ingest/youtube", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = IngestYoutubeParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -158,11 +161,7 @@ router.post("/mentors/:id/ingest/youtube", async (req, res): Promise<void> => {
     return;
   }
 
-  const [mentor] = await db
-    .select()
-    .from(mentorsTable)
-    .where(eq(mentorsTable.id, params.data.id));
-
+  const mentor = await getMentorForUser(params.data.id, userId);
   if (!mentor) {
     res.status(404).json({ error: "Mentor not found" });
     return;
@@ -199,7 +198,8 @@ router.post("/mentors/:id/ingest/youtube", async (req, res): Promise<void> => {
   })();
 });
 
-router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
+router.post("/mentors/:id/ingest/twitter", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = IngestTwitterParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -212,11 +212,7 @@ router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
     return;
   }
 
-  const [mentor] = await db
-    .select()
-    .from(mentorsTable)
-    .where(eq(mentorsTable.id, params.data.id));
-
+  const mentor = await getMentorForUser(params.data.id, userId);
   if (!mentor) {
     res.status(404).json({ error: "Mentor not found" });
     return;
@@ -275,7 +271,8 @@ router.post("/mentors/:id/ingest/twitter", async (req, res): Promise<void> => {
   })();
 });
 
-router.post("/mentors/:id/ingest/file", upload.single("file"), async (req, res): Promise<void> => {
+router.post("/mentors/:id/ingest/file", requireAuth, upload.single("file"), async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const mentorId = parseInt(rawId, 10);
   if (isNaN(mentorId)) {
@@ -289,11 +286,7 @@ router.post("/mentors/:id/ingest/file", upload.single("file"), async (req, res):
     return;
   }
 
-  const [mentor] = await db
-    .select()
-    .from(mentorsTable)
-    .where(eq(mentorsTable.id, mentorId));
-
+  const mentor = await getMentorForUser(mentorId, userId);
   if (!mentor) {
     res.status(404).json({ error: "Mentor not found" });
     return;
@@ -328,7 +321,6 @@ router.post("/mentors/:id/ingest/file", upload.single("file"), async (req, res):
       if (mime === "application/pdf" || ext === "pdf") {
         const pdfParse: (buf: Buffer) => Promise<{ text: string }> = _require("pdf-parse");
         const result = await pdfParse(file.buffer);
-        // Strip null bytes and other PostgreSQL-incompatible control chars
         content = result.text.replace(/\0/g, "").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
       } else {
         content = file.buffer.toString("utf-8").replace(/\0/g, "");
@@ -346,14 +338,15 @@ router.post("/mentors/:id/ingest/file", upload.single("file"), async (req, res):
   })();
 });
 
-router.post("/mentors/:id/ingest/audio", upload.single("audio"), async (req, res): Promise<void> => {
+router.post("/mentors/:id/ingest/audio", requireAuth, upload.single("audio"), async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const mentorId = parseInt(String(req.params.id), 10);
   if (isNaN(mentorId)) { res.status(400).json({ error: "Invalid mentor id" }); return; }
 
   const file = req.file;
   if (!file) { res.status(400).json({ error: "No audio file uploaded" }); return; }
 
-  const [mentor] = await db.select().from(mentorsTable).where(eq(mentorsTable.id, mentorId));
+  const mentor = await getMentorForUser(mentorId, userId);
   if (!mentor) { res.status(404).json({ error: "Mentor not found" }); return; }
 
   const rawTitle = req.body?.title;
@@ -371,7 +364,6 @@ router.post("/mentors/:id/ingest/audio", upload.single("audio"), async (req, res
     try {
       const { openai } = await import("@workspace/integrations-openai-ai-server");
 
-      // Transcribe with Whisper
       const audioFile = new File([file.buffer as unknown as Uint8Array<ArrayBuffer>], file.originalname || "recording.webm", { type: file.mimetype || "audio/webm" });
       const transcriptionResult = await openai.audio.transcriptions.create({
         file: audioFile,
@@ -382,7 +374,6 @@ router.post("/mentors/:id/ingest/audio", upload.single("audio"), async (req, res
       const transcription = transcriptionResult.text;
       if (!transcription || !transcription.trim()) throw new Error("No speech detected in the recording");
 
-      // Diarize with GPT
       const diarization = await openai.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [
@@ -417,9 +408,20 @@ Preserve the complete transcript content. Return only the formatted transcript, 
   })();
 });
 
-router.get("/documents/:id/chunks", async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+router.get("/documents/:id/chunks", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
+  const id = parseInt(req.params.id as string, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid document id" }); return; }
+
+  const [doc] = await db
+    .select()
+    .from(documentsTable)
+    .where(eq(documentsTable.id, id));
+
+  if (!doc) { res.status(404).json({ error: "Document not found" }); return; }
+
+  const mentor = await getMentorForUser(doc.mentorId, userId);
+  if (!mentor) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const chunks = await db
     .select({ id: documentChunksTable.id, content: documentChunksTable.content, chunkIndex: documentChunksTable.chunkIndex })
@@ -430,7 +432,8 @@ router.get("/documents/:id/chunks", async (req, res): Promise<void> => {
   res.json({ chunks });
 });
 
-router.delete("/documents/:id", async (req, res): Promise<void> => {
+router.delete("/documents/:id", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = DeleteDocumentParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -438,14 +441,16 @@ router.delete("/documents/:id", async (req, res): Promise<void> => {
   }
 
   const [doc] = await db
-    .delete(documentsTable)
-    .where(eq(documentsTable.id, params.data.id))
-    .returning();
+    .select()
+    .from(documentsTable)
+    .where(eq(documentsTable.id, params.data.id));
 
-  if (!doc) {
-    res.status(404).json({ error: "Document not found" });
-    return;
-  }
+  if (!doc) { res.status(404).json({ error: "Document not found" }); return; }
+
+  const mentor = await getMentorForUser(doc.mentorId, userId);
+  if (!mentor) { res.status(403).json({ error: "Forbidden" }); return; }
+
+  await db.delete(documentsTable).where(eq(documentsTable.id, params.data.id));
 
   res.sendStatus(204);
 });

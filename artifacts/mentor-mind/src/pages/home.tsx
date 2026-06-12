@@ -37,8 +37,7 @@ import { cn } from "@/lib/utils";
 import { useFolders } from "@/hooks/use-folders";
 import { useDocumentFolders } from "@/hooks/use-document-folders";
 import { useDocumentCategories } from "@/hooks/use-document-categories";
-
-const WORKSPACE_MENTOR_ID = 1;
+import { useWorkspace } from "@/hooks/use-workspace";
 
 type Category = "youtube" | "biographies" | "articles" | "others" | "twitter";
 
@@ -355,6 +354,7 @@ function PersonCategoryView({
 function TwitterDocExpanded({ doc, onDeleted }: { doc: DocItem; onDeleted: () => void }) {
   const queryClient = useQueryClient();
   const deleteDoc = useDeleteDocument();
+  const { mentorId } = useWorkspace();
   const [tweets, setTweets] = useState<{ date: string; text: string }[]>([]);
   const [loading, setLoading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -388,7 +388,7 @@ function TwitterDocExpanded({ doc, onDeleted }: { doc: DocItem; onDeleted: () =>
   const handleDelete = () => {
     deleteDoc.mutate({ id: doc.id }, {
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(1) });
+        queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
         onDeleted();
       },
     });
@@ -667,6 +667,7 @@ function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const ingestYoutube = useIngestYoutube();
+  const { mentorId } = useWorkspace();
   const [bulkInput, setBulkInput] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [running, setRunning] = useState(false);
@@ -692,7 +693,7 @@ function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
       try {
         await new Promise<void>((resolve, reject) => {
           ingestYoutube.mutate(
-            { id: WORKSPACE_MENTOR_ID, data: { url, title: undefined } },
+            { id: mentorId ?? 0, data: { url, title: undefined } },
             {
               onSuccess: (data) => {
                 updateJob(url, { status: "done" });
@@ -707,7 +708,7 @@ function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
     }));
 
     setRunning(false);
-    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
+    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
     if (collectedIds.current.length > 0) {
       toast({ title: "Transcripts queued", description: "YouTube videos are being processed." });
     }
@@ -763,6 +764,7 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const ingestTwitter = useIngestTwitter();
+  const { mentorId } = useWorkspace();
   const [tab, setTab] = useState<"handle" | "url">("handle");
 
   // Handle mode state
@@ -802,9 +804,9 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
     pollRef.current = setInterval(async () => {
       try {
         const docs = await queryClient.fetchQuery({
-          queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID),
+          queryKey: getListDocumentsQueryKey(mentorId ?? 0),
           queryFn: () =>
-            fetch(`/api/mentors/${WORKSPACE_MENTOR_ID}/documents`)
+            fetch(`/api/mentors/${mentorId ?? 0}/documents`)
               .then(r => r.json()) as Promise<{ id: number; status: string; chunkCount: number; errorMessage?: string | null }[]>,
           staleTime: 0,
         });
@@ -812,14 +814,14 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
         if (!doc) return;
         if (doc.status === "ready") {
           stopPolling();
-          queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
+          queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
           toast({ title: "Tweets indexed", description: successMsg });
           setPhase("done");
         } else if (doc.status === "failed") {
           stopPolling();
           setError(doc.errorMessage ?? "Failed to import tweets.");
           setPhase("failed");
-          queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
+          queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
         }
       } catch { /* ignore poll errors */ }
     }, 3000);
@@ -843,7 +845,7 @@ function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
       : `${parsedUrls.length} tweet${parsedUrls.length !== 1 ? "s" : ""} are ready.`;
 
     ingestTwitter.mutate(
-      { id: WORKSPACE_MENTOR_ID, data: body },
+      { id: mentorId ?? 0, data: body },
       {
         onSuccess: (data) => {
           const id = (data as { id: number }).id;
@@ -980,6 +982,7 @@ function OthersUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const ingestText = useIngestText();
+  const { mentorId } = useWorkspace();
 
   // Recording state
   const [recPhase, setRecPhase] = useState<"idle" | "recording" | "uploading" | "done" | "failed">("idle");
@@ -995,7 +998,7 @@ function OthersUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const [noteContent, setNoteContent] = useState("");
 
   const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
+    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
 
   const formatTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
@@ -1037,7 +1040,7 @@ function OthersUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
     const title = recTitle.trim() || `Recording ${new Date().toLocaleDateString()}`;
     formData.append("title", title);
     try {
-      const res = await fetch(`/api/mentors/${WORKSPACE_MENTOR_ID}/ingest/audio`, { method: "POST", body: formData });
+      const res = await fetch(`/api/mentors/${mentorId ?? 0}/ingest/audio`, { method: "POST", body: formData });
       if (!res.ok) throw new Error(await res.text());
       const doc = await res.json() as { id: number };
       invalidate();
@@ -1053,7 +1056,7 @@ function OthersUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const handleNoteSubmit = () => {
     if (!noteTitle.trim() || noteContent.trim().length < 10) return;
     ingestText.mutate(
-      { id: WORKSPACE_MENTOR_ID, data: { title: noteTitle.trim(), content: noteContent.trim() } },
+      { id: mentorId ?? 0, data: { title: noteTitle.trim(), content: noteContent.trim() } },
       {
         onSuccess: (data) => {
           invalidate();
@@ -1179,6 +1182,7 @@ function ContentUpload({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const ingestText = useIngestText();
+  const { mentorId } = useWorkspace();
   const [textTitle, setTextTitle] = useState("");
   const [textContent, setTextContent] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -1187,12 +1191,12 @@ function ContentUpload({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
+    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
 
   const handleTextSubmit = () => {
     if (!textTitle.trim() || textContent.trim().length < 50) return;
     ingestText.mutate(
-      { id: WORKSPACE_MENTOR_ID, data: { title: textTitle.trim(), content: textContent.trim() } },
+      { id: mentorId ?? 0, data: { title: textTitle.trim(), content: textContent.trim() } },
       {
         onSuccess: (data) => {
           invalidate();
@@ -1211,7 +1215,7 @@ function ContentUpload({
       const formData = new FormData();
       formData.append("file", file);
       if (fileTitle.trim()) formData.append("title", fileTitle.trim());
-      const res = await fetch(`/api/mentors/${WORKSPACE_MENTOR_ID}/ingest/file`, {
+      const res = await fetch(`/api/mentors/${mentorId ?? 0}/ingest/file`, {
         method: "POST",
         body: formData,
       });
@@ -1320,6 +1324,8 @@ export default function Home() {
   const [pendingDocIds, setPendingDocIds] = useState<number[] | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  const { mentorId, isLoading: workspaceLoading } = useWorkspace();
+
   const { folders } = useFolders();
   const { map: docFolderMap, assignToFolder, getDocIdsForFolder } = useDocumentFolders();
   const { map: categoryMap, saveCategory } = useDocumentCategories();
@@ -1331,12 +1337,12 @@ export default function Home() {
   const inPeopleView = viewParam === "people";
   const activeFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
 
-  const { data: documents, isLoading: docsLoading } = useListDocuments(WORKSPACE_MENTOR_ID, {
-    query: { queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) }
+  const { data: documents, isLoading: docsLoading } = useListDocuments(mentorId ?? 0, {
+    query: { queryKey: getListDocumentsQueryKey(mentorId ?? 0), enabled: !!mentorId }
   });
 
-  const { data: conversations, isLoading: convsLoading } = useListConversations(WORKSPACE_MENTOR_ID, {
-    query: { queryKey: getListConversationsQueryKey(WORKSPACE_MENTOR_ID) }
+  const { data: conversations, isLoading: convsLoading } = useListConversations(mentorId ?? 0, {
+    query: { queryKey: getListConversationsQueryKey(mentorId ?? 0), enabled: !!mentorId }
   });
 
   const deleteConversation = useDeleteConversation();
@@ -1344,10 +1350,10 @@ export default function Home() {
 
   const handleAsk = async () => {
     const q = question.trim();
-    if (!q || isCreating) return;
+    if (!q || isCreating || !mentorId) return;
     setIsCreating(true);
     try {
-      const res = await fetch(`/api/mentors/${WORKSPACE_MENTOR_ID}/conversations`, {
+      const res = await fetch(`/api/mentors/${mentorId}/conversations`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: q }),
@@ -1368,7 +1374,7 @@ export default function Home() {
   const handleDeleteConversation = (id: number) => {
     deleteConversation.mutate({ id }, {
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey(WORKSPACE_MENTOR_ID) });
+        queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey(mentorId ?? 0) });
         toast({ title: "Session deleted" });
       }
     });
@@ -1399,6 +1405,14 @@ export default function Home() {
   // Docs assigned to the active folder
   const folderDocIds = activeFolderId ? getDocIdsForFolder(activeFolderId) : new Set<number>();
   const folderDocs = (documents ?? []).filter(d => folderDocIds.has(d.id)) as DocItem[];
+
+  if (workspaceLoading || !mentorId) {
+    return (
+      <div className="flex items-center justify-center min-h-[calc(100dvh-57px)]">
+        <div className="animate-spin h-6 w-6 border-2 border-primary border-t-transparent rounded-full" />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col min-h-[calc(100dvh-57px)]">

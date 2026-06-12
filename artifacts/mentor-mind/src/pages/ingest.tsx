@@ -26,8 +26,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-
-const WORKSPACE_MENTOR_ID = 1;
+import { useWorkspace } from "@/hooks/use-workspace";
 
 const textSchema = z.object({
   title: z.string().min(3, "Title is required"),
@@ -62,23 +61,25 @@ export default function Ingest() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { mentorId, isLoading: workspaceLoading } = useWorkspace();
 
   const ingestText = useIngestText();
   const ingestUrl = useIngestUrl();
   const ingestYoutube = useIngestYoutube();
 
-  // Bulk YouTube state
   const [bulkInput, setBulkInput] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [bulkRunning, setBulkRunning] = useState(false);
 
   const handleSuccess = (source: string) => {
-    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
+    if (mentorId) {
+      queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId) });
+    }
     toast({
       title: "Document queued",
       description: `${source} is being processed and will be ready shortly.`,
     });
-    setLocation("/");
+    setLocation("/app");
   };
 
   const handleError = () => {
@@ -100,20 +101,23 @@ export default function Ingest() {
   });
 
   const onTextSubmit = (data: z.infer<typeof textSchema>) => {
+    if (!mentorId) return;
     ingestText.mutate(
-      { id: WORKSPACE_MENTOR_ID, data: { title: data.title, content: data.content } },
+      { id: mentorId, data: { title: data.title, content: data.content } },
       { onSuccess: () => handleSuccess("Text document"), onError: handleError }
     );
   };
 
   const onUrlSubmit = (data: z.infer<typeof urlSchema>) => {
+    if (!mentorId) return;
     ingestUrl.mutate(
-      { id: WORKSPACE_MENTOR_ID, data: { url: data.url, title: data.title } },
+      { id: mentorId, data: { url: data.url, title: data.title } },
       { onSuccess: () => handleSuccess("Web article"), onError: handleError }
     );
   };
 
   const handleBulkYoutube = async () => {
+    if (!mentorId) return;
     const urls = extractUrls(bulkInput).filter(isYoutubeUrl);
     if (urls.length === 0) {
       toast({ variant: "destructive", title: "No YouTube links found", description: "Paste at least one YouTube URL." });
@@ -134,7 +138,7 @@ export default function Ingest() {
         try {
           await new Promise<void>((resolve, reject) => {
             ingestYoutube.mutate(
-              { id: WORKSPACE_MENTOR_ID, data: { url, title: undefined } },
+              { id: mentorId, data: { url, title: undefined } },
               {
                 onSuccess: () => { updateJob(url, { status: "done" }); resolve(); },
                 onError: (err) => { updateJob(url, { status: "failed", error: String(err) }); reject(err); },
@@ -148,17 +152,25 @@ export default function Ingest() {
     );
 
     setBulkRunning(false);
-    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(WORKSPACE_MENTOR_ID) });
+    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId) });
   };
 
   const doneCount = jobs.filter(j => j.status === "done").length;
   const failedCount = jobs.filter(j => j.status === "failed").length;
   const allDone = jobs.length > 0 && !bulkRunning;
 
+  if (workspaceLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="animate-spin h-6 w-6 border-2 border-primary border-t-transparent rounded-full" />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-3xl mx-auto px-4 py-10 space-y-8">
       <div className="space-y-3">
-        <Link href="/" className="inline-flex items-center text-sm font-sans text-muted-foreground hover:text-foreground transition-colors">
+        <Link href="/app" className="inline-flex items-center text-sm font-sans text-muted-foreground hover:text-foreground transition-colors">
           <ArrowLeft className="h-3.5 w-3.5 mr-1.5" />
           Back
         </Link>
@@ -208,7 +220,7 @@ export default function Ingest() {
               </div>
 
               <div className="flex justify-end">
-                <Button onClick={handleBulkYoutube} disabled={bulkRunning || extractUrls(bulkInput).filter(isYoutubeUrl).length === 0}>
+                <Button onClick={handleBulkYoutube} disabled={bulkRunning || !mentorId || extractUrls(bulkInput).filter(isYoutubeUrl).length === 0}>
                   {bulkRunning
                     ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing…</>
                     : <><Youtube className="mr-2 h-4 w-4" /> Extract Transcripts</>
@@ -216,7 +228,6 @@ export default function Ingest() {
                 </Button>
               </div>
 
-              {/* Progress list */}
               {jobs.length > 0 && (
                 <div className="mt-2 space-y-2">
                   {allDone && (
@@ -245,7 +256,7 @@ export default function Ingest() {
                   </div>
                   {allDone && doneCount > 0 && (
                     <div className="flex justify-end pt-1">
-                      <Button variant="outline" size="sm" onClick={() => setLocation("/")}>
+                      <Button variant="outline" size="sm" onClick={() => setLocation("/app")}>
                         Go to Knowledge Base
                       </Button>
                     </div>
@@ -292,7 +303,7 @@ export default function Ingest() {
                   )}
                 />
                 <div className="flex justify-end pt-1">
-                  <Button type="submit" disabled={ingestUrl.isPending}>
+                  <Button type="submit" disabled={ingestUrl.isPending || !mentorId}>
                     {ingestUrl.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Globe className="mr-2 h-4 w-4" />}
                     Extract Article
                   </Button>
@@ -342,7 +353,7 @@ export default function Ingest() {
                   )}
                 />
                 <div className="flex justify-end pt-1">
-                  <Button type="submit" disabled={ingestText.isPending}>
+                  <Button type="submit" disabled={ingestText.isPending || !mentorId}>
                     {ingestText.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
                     Process Text
                   </Button>

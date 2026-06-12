@@ -1,9 +1,30 @@
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Plus, PanelLeft } from "lucide-react";
+import { Plus, PanelLeft, LogOut, Trash2, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sidebar } from "./sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useUser, useClerk } from "@clerk/react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useToast } from "@/hooks/use-toast";
+
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 function getInitialSidebarState(isMobile: boolean): boolean {
   if (isMobile) return false;
@@ -14,12 +35,101 @@ function getInitialSidebarState(isMobile: boolean): boolean {
   return true;
 }
 
+function UserMenu() {
+  const { user } = useUser();
+  const { signOut } = useClerk();
+  const { toast } = useToast();
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleSignOut = () => {
+    signOut({ redirectUrl: basePath || "/" });
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      const res = await fetch("/api/me", { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed");
+      await signOut({ redirectUrl: basePath || "/" });
+    } catch {
+      toast({ variant: "destructive", title: "Error", description: "Could not delete account. Please try again." });
+      setDeleting(false);
+    }
+  };
+
+  const displayName = user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split("@")[0] || "Account";
+  const email = user?.emailAddresses?.[0]?.emailAddress;
+  const initials = (user?.firstName?.[0] ?? user?.emailAddresses?.[0]?.emailAddress?.[0] ?? "U").toUpperCase();
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 text-muted-foreground hover:text-foreground px-2"
+          >
+            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/20 text-primary text-[10px] font-bold shrink-0">
+              {initials}
+            </div>
+            <span className="hidden sm:inline text-xs font-sans truncate max-w-[120px]">{displayName}</span>
+            <ChevronDown className="h-3 w-3 opacity-60 shrink-0" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52 font-sans">
+          {email && (
+            <div className="px-2 py-1.5 text-xs text-muted-foreground truncate">{email}</div>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="gap-2 text-xs cursor-pointer"
+            onClick={handleSignOut}
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign out
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="gap-2 text-xs text-destructive focus:text-destructive cursor-pointer"
+            onClick={() => setDeleteOpen(true)}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete account
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-serif">Delete your account?</AlertDialogTitle>
+            <AlertDialogDescription className="font-sans text-sm">
+              This will permanently delete your account, all uploaded documents, conversations, and messages. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="font-sans">
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteAccount}
+              disabled={deleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleting ? "Deleting…" : "Delete account"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const isMobile = useIsMobile();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Once we know if mobile, set the correct initial state
   useEffect(() => {
     setSidebarOpen(getInitialSidebarState(isMobile));
   }, [isMobile]);
@@ -34,7 +144,6 @@ export function Layout({ children }: { children: ReactNode }) {
     });
   };
 
-  // Auto-close sidebar on mobile when navigating
   useEffect(() => {
     if (isMobile) setSidebarOpen(false);
   }, [location, isMobile]);
@@ -55,7 +164,7 @@ export function Layout({ children }: { children: ReactNode }) {
             >
               <PanelLeft className="h-4 w-4" />
             </Button>
-            <Link href="/" className="flex items-center gap-2 ml-1 transition-opacity hover:opacity-80">
+            <Link href="/app" className="flex items-center gap-2 ml-1 transition-opacity hover:opacity-80">
               <div className="flex h-7 w-7 items-center justify-center rounded-sm bg-primary text-primary-foreground text-xs font-bold font-serif">
                 M
               </div>
@@ -63,20 +172,22 @@ export function Layout({ children }: { children: ReactNode }) {
             </Link>
           </div>
 
-          {!isConversation && (
-            <Link href="/ingest">
-              <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5">
-                <Plus className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Add Content</span>
-                <span className="sm:hidden">Add</span>
-              </Button>
-            </Link>
-          )}
+          <div className="flex items-center gap-2">
+            {!isConversation && (
+              <Link href="/ingest">
+                <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5">
+                  <Plus className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Add Content</span>
+                  <span className="sm:hidden">Add</span>
+                </Button>
+              </Link>
+            )}
+            <UserMenu />
+          </div>
         </div>
       </header>
 
       <div className="flex flex-1 min-h-0 relative">
-        {/* Mobile backdrop */}
         {isMobile && sidebarOpen && (
           <div
             className="fixed inset-0 z-40 bg-background/80 backdrop-blur-sm"

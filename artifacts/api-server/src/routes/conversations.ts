@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, count, sql } from "drizzle-orm";
+import { eq, count, sql, and } from "drizzle-orm";
 import {
   db,
   conversationsTable,
@@ -19,13 +19,31 @@ import {
 import { openai } from "@workspace/integrations-openai-ai-server";
 import { retrieveRelevantChunks } from "../lib/retriever";
 import { logger } from "../lib/logger";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
 
-router.get("/mentors/:id/conversations", async (req, res): Promise<void> => {
+type AuthedRequest = { userId: string };
+
+async function getMentorForUser(mentorId: number, userId: string) {
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(and(eq(mentorsTable.id, mentorId), eq(mentorsTable.userId, userId)));
+  return mentor;
+}
+
+router.get("/mentors/:id/conversations", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = ListConversationsParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const mentor = await getMentorForUser(params.data.id, userId);
+  if (!mentor) {
+    res.status(404).json({ error: "Mentor not found" });
     return;
   }
 
@@ -48,7 +66,8 @@ router.get("/mentors/:id/conversations", async (req, res): Promise<void> => {
   res.json(withCounts);
 });
 
-router.post("/mentors/:id/conversations", async (req, res): Promise<void> => {
+router.post("/mentors/:id/conversations", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = CreateConversationParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -61,11 +80,7 @@ router.post("/mentors/:id/conversations", async (req, res): Promise<void> => {
     return;
   }
 
-  const [mentor] = await db
-    .select()
-    .from(mentorsTable)
-    .where(eq(mentorsTable.id, params.data.id));
-
+  const mentor = await getMentorForUser(params.data.id, userId);
   if (!mentor) {
     res.status(404).json({ error: "Mentor not found" });
     return;
@@ -79,7 +94,8 @@ router.post("/mentors/:id/conversations", async (req, res): Promise<void> => {
   res.status(201).json({ ...conv, messageCount: 0 });
 });
 
-router.get("/conversations/:id", async (req, res): Promise<void> => {
+router.get("/conversations/:id", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = GetConversationParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -96,16 +112,17 @@ router.get("/conversations/:id", async (req, res): Promise<void> => {
     return;
   }
 
+  const mentor = await getMentorForUser(conv.mentorId, userId);
+  if (!mentor) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+
   const msgs = await db
     .select()
     .from(messagesTable)
     .where(eq(messagesTable.conversationId, conv.id))
     .orderBy(messagesTable.createdAt);
-
-  const [mentor] = await db
-    .select()
-    .from(mentorsTable)
-    .where(eq(mentorsTable.id, conv.mentorId));
 
   const [docCount] = await db
     .select({ count: count() })
@@ -131,7 +148,8 @@ router.get("/conversations/:id", async (req, res): Promise<void> => {
   });
 });
 
-router.delete("/conversations/:id", async (req, res): Promise<void> => {
+router.delete("/conversations/:id", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = DeleteConversationParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -139,19 +157,28 @@ router.delete("/conversations/:id", async (req, res): Promise<void> => {
   }
 
   const [conv] = await db
-    .delete(conversationsTable)
-    .where(eq(conversationsTable.id, params.data.id))
-    .returning();
+    .select()
+    .from(conversationsTable)
+    .where(eq(conversationsTable.id, params.data.id));
 
   if (!conv) {
     res.status(404).json({ error: "Conversation not found" });
     return;
   }
 
+  const mentor = await getMentorForUser(conv.mentorId, userId);
+  if (!mentor) {
+    res.status(403).json({ error: "Forbidden" });
+    return;
+  }
+
+  await db.delete(conversationsTable).where(eq(conversationsTable.id, params.data.id));
+
   res.sendStatus(204);
 });
 
-router.post("/conversations/:id/messages", async (req, res): Promise<void> => {
+router.post("/conversations/:id/messages", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = SendMessageParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -174,13 +201,9 @@ router.post("/conversations/:id/messages", async (req, res): Promise<void> => {
     return;
   }
 
-  const [mentor] = await db
-    .select()
-    .from(mentorsTable)
-    .where(eq(mentorsTable.id, conv.mentorId));
-
+  const mentor = await getMentorForUser(conv.mentorId, userId);
   if (!mentor) {
-    res.status(404).json({ error: "Mentor not found" });
+    res.status(403).json({ error: "Forbidden" });
     return;
   }
 

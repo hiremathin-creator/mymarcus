@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, sql, count } from "drizzle-orm";
+import { eq, sql, count, and } from "drizzle-orm";
 import {
   db,
   mentorsTable,
@@ -17,11 +17,17 @@ import {
   GetMentorStatsParams,
   GetMentorRecentActivityParams,
 } from "@workspace/api-zod";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
 
-router.get("/mentors", async (_req, res): Promise<void> => {
-  const mentors = await db.select().from(mentorsTable).orderBy(mentorsTable.createdAt);
+type AuthedRequest = { userId: string };
+
+router.get("/mentors", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
+  const mentors = await db.select().from(mentorsTable)
+    .where(eq(mentorsTable.userId, userId))
+    .orderBy(mentorsTable.createdAt);
 
   const withCounts = await Promise.all(
     mentors.map(async (m) => {
@@ -44,7 +50,8 @@ router.get("/mentors", async (_req, res): Promise<void> => {
   res.json(withCounts);
 });
 
-router.post("/mentors", async (req, res): Promise<void> => {
+router.post("/mentors", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const parsed = CreateMentorBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -54,6 +61,7 @@ router.post("/mentors", async (req, res): Promise<void> => {
   const [mentor] = await db
     .insert(mentorsTable)
     .values({
+      userId,
       name: parsed.data.name,
       description: parsed.data.description,
       imageUrl: parsed.data.imageUrl ?? null,
@@ -63,7 +71,8 @@ router.post("/mentors", async (req, res): Promise<void> => {
   res.status(201).json({ ...mentor, documentCount: 0, conversationCount: 0 });
 });
 
-router.get("/mentors/:id", async (req, res): Promise<void> => {
+router.get("/mentors/:id", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = GetMentorParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -73,7 +82,7 @@ router.get("/mentors/:id", async (req, res): Promise<void> => {
   const [mentor] = await db
     .select()
     .from(mentorsTable)
-    .where(eq(mentorsTable.id, params.data.id));
+    .where(and(eq(mentorsTable.id, params.data.id), eq(mentorsTable.userId, userId)));
 
   if (!mentor) {
     res.status(404).json({ error: "Mentor not found" });
@@ -96,7 +105,8 @@ router.get("/mentors/:id", async (req, res): Promise<void> => {
   });
 });
 
-router.patch("/mentors/:id", async (req, res): Promise<void> => {
+router.patch("/mentors/:id", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = UpdateMentorParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -117,7 +127,7 @@ router.patch("/mentors/:id", async (req, res): Promise<void> => {
   const [mentor] = await db
     .update(mentorsTable)
     .set(updateData)
-    .where(eq(mentorsTable.id, params.data.id))
+    .where(and(eq(mentorsTable.id, params.data.id), eq(mentorsTable.userId, userId)))
     .returning();
 
   if (!mentor) {
@@ -141,7 +151,8 @@ router.patch("/mentors/:id", async (req, res): Promise<void> => {
   });
 });
 
-router.delete("/mentors/:id", async (req, res): Promise<void> => {
+router.delete("/mentors/:id", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = DeleteMentorParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -150,7 +161,7 @@ router.delete("/mentors/:id", async (req, res): Promise<void> => {
 
   const [mentor] = await db
     .delete(mentorsTable)
-    .where(eq(mentorsTable.id, params.data.id))
+    .where(and(eq(mentorsTable.id, params.data.id), eq(mentorsTable.userId, userId)))
     .returning();
 
   if (!mentor) {
@@ -161,7 +172,8 @@ router.delete("/mentors/:id", async (req, res): Promise<void> => {
   res.sendStatus(204);
 });
 
-router.get("/mentors/:id/stats", async (req, res): Promise<void> => {
+router.get("/mentors/:id/stats", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = GetMentorStatsParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -171,7 +183,7 @@ router.get("/mentors/:id/stats", async (req, res): Promise<void> => {
   const [mentor] = await db
     .select()
     .from(mentorsTable)
-    .where(eq(mentorsTable.id, params.data.id));
+    .where(and(eq(mentorsTable.id, params.data.id), eq(mentorsTable.userId, userId)));
 
   if (!mentor) {
     res.status(404).json({ error: "Mentor not found" });
@@ -227,7 +239,8 @@ router.get("/mentors/:id/stats", async (req, res): Promise<void> => {
   });
 });
 
-router.get("/mentors/:id/recent-activity", async (req, res): Promise<void> => {
+router.get("/mentors/:id/recent-activity", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
   const params = GetMentorRecentActivityParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -237,7 +250,7 @@ router.get("/mentors/:id/recent-activity", async (req, res): Promise<void> => {
   const [mentor] = await db
     .select()
     .from(mentorsTable)
-    .where(eq(mentorsTable.id, params.data.id));
+    .where(and(eq(mentorsTable.id, params.data.id), eq(mentorsTable.userId, userId)));
 
   if (!mentor) {
     res.status(404).json({ error: "Mentor not found" });
