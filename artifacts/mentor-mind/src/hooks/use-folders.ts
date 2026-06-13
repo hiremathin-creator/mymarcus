@@ -16,13 +16,24 @@ interface FoldersContextValue {
 
 export const FoldersContext = createContext<FoldersContextValue | null>(null);
 
-const STORAGE_KEY = "mymarcus-folders-v5";
+const STORAGE_KEY = "mymarcus-folders-v6";
 const LEGACY_KEYS = [
   "mymarcus-folders-v1",
   "mymarcus-folders-v2",
   "mymarcus-folders-v3",
   "mymarcus-folders-v4",
+  "mymarcus-folders-v5",
 ];
+
+// IDs that were hardcoded as demo defaults — never entered by the user.
+// Stripped during migration so returning users don't see them.
+const SEEDED_DEFAULT_IDS = new Set([
+  "steve-jobs",
+  "elon-musk",
+  "gokul-rajaram",
+  "vaibhav-domkundwar",
+  "naval-ravikant",
+]);
 
 function parseValidFolders(raw: string | null): Folder[] | null {
   if (!raw) return null;
@@ -49,19 +60,20 @@ function loadFolders(): Folder[] {
     // Try current version first
     const current = parseValidFolders(localStorage.getItem(STORAGE_KEY));
     if (current !== null) {
-      // v5 already written — clean up any leftover legacy keys and return
+      // v6 already written — clean up any leftover legacy keys and return
       LEGACY_KEYS.forEach(k => localStorage.removeItem(k));
       return current;
     }
 
     // Migrate from the most recent legacy version that has data.
-    // Copy as-is — do not filter or transform the user's existing data.
+    // Strip the five hardcoded demo defaults; keep everything the user added.
     for (const legacyKey of [...LEGACY_KEYS].reverse()) {
       const legacy = parseValidFolders(localStorage.getItem(legacyKey));
       if (legacy !== null) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(legacy));
+        const migrated = legacy.filter(f => !SEEDED_DEFAULT_IDS.has(f.id));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
         LEGACY_KEYS.forEach(k => localStorage.removeItem(k));
-        return legacy;
+        return migrated;
       }
     }
   } catch {}
