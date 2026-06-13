@@ -4,14 +4,29 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./batch": "./src/batch/index.ts",
-    "./image": "./src/image/index.ts",
-    "./audio": "./src/audio/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./batch": {
+      "types": "./dist/batch/index.d.ts",
+      "default": "./src/batch/index.ts"
+    },
+    "./image": {
+      "types": "./dist/image/index.d.ts",
+      "default": "./src/image/index.ts"
+    },
+    "./audio": {
+      "types": "./dist/audio/index.d.ts",
+      "default": "./src/audio/index.ts"
+    }
   },
   "dependencies": {
     "openai": "^6.27.0",
     "p-limit": "^7.3.0",
     "p-retry": "^7.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:"
   }
 }
