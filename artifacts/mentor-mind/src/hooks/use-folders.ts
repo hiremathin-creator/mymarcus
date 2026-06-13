@@ -1,9 +1,20 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useContext, createContext } from "react";
+import type { ReactNode } from "react";
+import { createElement } from "react";
 
 export interface Folder {
   id: string;
   name: string;
 }
+
+interface FoldersContextValue {
+  folders: Folder[];
+  addFolder: (name: string) => string;
+  renameFolder: (id: string, newName: string) => void;
+  deleteFolder: (id: string) => void;
+}
+
+export const FoldersContext = createContext<FoldersContextValue | null>(null);
 
 const STORAGE_KEY = "mymarcus-folders-v5";
 const LEGACY_KEYS = [
@@ -12,7 +23,6 @@ const LEGACY_KEYS = [
   "mymarcus-folders-v3",
   "mymarcus-folders-v4",
 ];
-
 
 function parseValidFolders(raw: string | null): Folder[] | null {
   if (!raw) return null;
@@ -60,7 +70,7 @@ function loadFolders(): Folder[] {
   return [];
 }
 
-export function useFolders() {
+export function FoldersProvider({ children }: { children: ReactNode }) {
   const [folders, setFolders] = useState<Folder[]>(loadFolders);
 
   useEffect(() => {
@@ -84,5 +94,15 @@ export function useFolders() {
     setFolders(prev => prev.filter(f => f.id !== id));
   };
 
-  return { folders, addFolder, renameFolder, deleteFolder };
+  return createElement(
+    FoldersContext.Provider,
+    { value: { folders, addFolder, renameFolder, deleteFolder } },
+    children
+  );
+}
+
+export function useFolders(): FoldersContextValue {
+  const ctx = useContext(FoldersContext);
+  if (!ctx) throw new Error("useFolders must be used within FoldersProvider");
+  return ctx;
 }
