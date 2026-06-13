@@ -64,6 +64,13 @@ Users upload their own content (text, articles, YouTube transcripts) into a pers
 - **Chunker infinite loop fix**: Chunker uses `Math.max(start + 1, nextStart)` to ensure the start pointer always advances.
 - **`@extractus/article-extractor`, `youtube-transcript`, `cheerio` externalized** from esbuild bundle — loaded at runtime from `node_modules`.
 
+## Environment variables
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `RESEND_API_KEY` | For emails | — | Resend transactional email API key. If absent, email sending is silently skipped. |
+| `FROM_EMAIL` | No | `MyMarcus <noreply@mymarcus.app>` | Sender address used in all outgoing emails. |
+
 ## User preferences
 
 _Populate as you build — explicit user instructions worth remembering across sessions._
