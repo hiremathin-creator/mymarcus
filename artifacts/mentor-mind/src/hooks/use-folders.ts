@@ -5,22 +5,13 @@ export interface Folder {
   name: string;
 }
 
-const DEFAULT_FOLDERS: Folder[] = [
-  { id: "steve-jobs", name: "Steve Jobs" },
-  { id: "elon-musk", name: "Elon Musk" },
-  { id: "gokul-rajaram", name: "Gokul Rajaram" },
-  { id: "vaibhav-domkundwar", name: "Vaibhav Domkundwar" },
-  { id: "naval-ravikant", name: "Naval Ravikant" },
-];
-
-const STORAGE_KEY = "mymarcus-folders-v4";
+const STORAGE_KEY = "mymarcus-folders-v5";
 const OLD_KEYS = [
   "mymarcus-folders-v1",
   "mymarcus-folders-v2",
   "mymarcus-folders-v3",
+  "mymarcus-folders-v4",
 ];
-
-const DEFAULT_IDS = new Set(DEFAULT_FOLDERS.map(f => f.id));
 
 function loadFolders(): Folder[] {
   try {
@@ -28,8 +19,8 @@ function loadFolders(): Folder[] {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const flat = parsed.filter(
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
           (f: unknown) =>
             f !== null &&
             typeof f === "object" &&
@@ -37,11 +28,10 @@ function loadFolders(): Folder[] {
             "name" in (f as object) &&
             typeof (f as Folder).name === "string"
         ) as Folder[];
-        if (flat.some(f => DEFAULT_IDS.has(f.id))) return flat;
       }
     }
   } catch {}
-  return DEFAULT_FOLDERS;
+  return [];
 }
 
 export function useFolders() {

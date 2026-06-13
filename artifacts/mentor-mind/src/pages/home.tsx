@@ -187,15 +187,62 @@ function PeopleHubView({
   docFolderMap,
   onFolderClick,
   onAddContent,
+  onAddPerson,
 }: {
   folders: { id: string; name: string }[];
   allDocs: DocItem[];
   docFolderMap: Record<number, string>;
   onFolderClick: (id: string) => void;
   onAddContent: () => void;
+  onAddPerson: (name: string) => void;
 }) {
+  const [hubPersonName, setHubPersonName] = useState("");
   const getCount = (folderId: string) =>
     Object.values(docFolderMap).filter(fid => fid === folderId).length;
+
+  if (folders.length === 0) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="max-w-4xl mx-auto w-full px-4 pb-12"
+      >
+        <div className="flex flex-col items-center text-center gap-5 py-16 px-8 rounded-2xl border border-dashed border-border/60 bg-card/20">
+          <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
+            <Users className="h-6 w-6 text-primary/50" />
+          </div>
+          <div className="space-y-1.5 max-w-xs">
+            <p className="font-serif text-lg text-foreground">No people yet</p>
+            <p className="font-sans text-sm text-muted-foreground">
+              Add a person to start building their knowledge profile.
+            </p>
+          </div>
+          <form
+            className="flex w-full max-w-xs gap-2"
+            onSubmit={e => {
+              e.preventDefault();
+              const name = hubPersonName.trim();
+              if (!name) return;
+              onAddPerson(name);
+              setHubPersonName("");
+            }}
+          >
+            <input
+              autoFocus
+              value={hubPersonName}
+              onChange={e => setHubPersonName(e.target.value)}
+              placeholder="Name…"
+              className="flex-1 min-w-0 bg-background border border-border rounded-lg px-3 py-2 text-sm font-sans outline-none focus:ring-1 focus:ring-primary/60 placeholder:text-muted-foreground/50"
+            />
+            <Button type="submit" size="sm" disabled={!hubPersonName.trim()} className="shrink-0">
+              Add
+            </Button>
+          </form>
+        </div>
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div
@@ -1326,7 +1373,8 @@ export default function Home() {
 
   const { mentorId, isLoading: workspaceLoading } = useWorkspace();
 
-  const { folders } = useFolders();
+  const { folders, addFolder } = useFolders();
+  const [firstPersonName, setFirstPersonName] = useState("");
   const { map: docFolderMap, assignToFolder, getDocIdsForFolder } = useDocumentFolders();
   const { map: categoryMap, saveCategory } = useDocumentCategories();
 
@@ -1426,12 +1474,18 @@ export default function Home() {
         >
           <div className="space-y-2">
             <h1 className="text-3xl md:text-5xl font-serif text-foreground tracking-tight">
-              {activeFolder ? `Ask about ${activeFolder.name}` : "Ask your Inner Council"}
+              {activeFolder
+                ? `Ask about ${activeFolder.name}`
+                : folders.length === 0
+                  ? "Build your Inner Council"
+                  : "Ask your Inner Council"}
             </h1>
             <p className="text-muted-foreground font-sans text-sm md:text-base">
-              {hasDocuments
-                ? "Your curated knowledge group. Go ahead, prompt in!"
-                : "Add content below, then ask questions grounded strictly in that material."}
+              {folders.length === 0
+                ? "Add your first person to begin — then upload their content and ask questions."
+                : hasDocuments
+                  ? "Your curated knowledge group. Go ahead, prompt in!"
+                  : "Add content below, then ask questions grounded strictly in that material."}
             </p>
           </div>
 
@@ -1497,9 +1551,13 @@ export default function Home() {
             docFolderMap={docFolderMap}
             onFolderClick={(id) => setLocation(`/?view=people&folder=${encodeURIComponent(id)}`)}
             onAddContent={() => setOpenCategory("others")}
+            onAddPerson={(name) => {
+              const id = addFolder(name);
+              setLocation(`/?view=people&folder=${encodeURIComponent(id)}`);
+            }}
           />
         ) : (
-          // Default home: how-it-works + upload boxes + sessions
+          // Default home: onboarding (if empty) or how-it-works + upload boxes + sessions
           <motion.div
             key="home"
             initial={{ opacity: 0 }}
@@ -1507,6 +1565,57 @@ export default function Home() {
             exit={{ opacity: 0 }}
             className="max-w-4xl mx-auto w-full px-4 pb-12"
           >
+            {/* Empty-state onboarding when user has no people yet */}
+            {folders.length === 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35 }}
+                className="mb-10"
+              >
+                <div className="flex flex-col items-center text-center gap-5 p-8 rounded-2xl border border-primary/20 bg-primary/5">
+                  <div className="h-14 w-14 rounded-full bg-primary/10 flex items-center justify-center">
+                    <Users className="h-7 w-7 text-primary/60" />
+                  </div>
+                  <div className="space-y-2 max-w-sm">
+                    <p className="font-serif text-xl text-foreground">Start by adding your first person</p>
+                    <p className="font-sans text-sm text-muted-foreground leading-relaxed">
+                      MyMarcus is organised around people — a mentor, founder, or thinker you want to learn from.
+                      Add them here, then upload their interviews, books, or tweets.
+                    </p>
+                  </div>
+                  <form
+                    className="flex w-full max-w-sm gap-2"
+                    onSubmit={e => {
+                      e.preventDefault();
+                      const name = firstPersonName.trim();
+                      if (!name) return;
+                      const id = addFolder(name);
+                      setFirstPersonName("");
+                      setLocation(`/?view=people&folder=${encodeURIComponent(id)}`);
+                    }}
+                  >
+                    <input
+                      autoFocus
+                      value={firstPersonName}
+                      onChange={e => setFirstPersonName(e.target.value)}
+                      placeholder="e.g. Paul Graham, my dad, myself…"
+                      className="flex-1 min-w-0 bg-background border border-border rounded-lg px-3 py-2 text-sm font-sans outline-none focus:ring-1 focus:ring-primary/60 placeholder:text-muted-foreground/50"
+                    />
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={!firstPersonName.trim()}
+                      className="gap-1.5 shrink-0"
+                    >
+                      Add
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </form>
+                </div>
+              </motion.div>
+            )}
+
             {/* How it works */}
             <div className="mb-10">
               <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-5">
@@ -1570,30 +1679,34 @@ export default function Home() {
               </div>
             </div>
 
-            <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
-              Add to knowledge base
-            </p>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {UPLOAD_CATEGORIES.map(cat => (
-                <motion.button
-                  key={cat.id}
-                  onClick={() => setOpenCategory(cat.id)}
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  className={`group flex flex-col items-start gap-3 p-5 rounded-xl border border-border/40 bg-card/40 text-left transition-all cursor-pointer ${cat.color}`}
-                >
-                  <div className="text-muted-foreground group-hover:scale-105 transition-transform">
-                    {cat.icon}
-                  </div>
-                  <div>
-                    <p className="font-serif text-sm font-medium text-foreground">{cat.label}</p>
-                    <p className="font-sans text-xs text-muted-foreground mt-0.5 leading-snug">{cat.description}</p>
-                  </div>
-                </motion.button>
-              ))}
-            </div>
+            {folders.length > 0 && (
+              <>
+                <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
+                  Add to knowledge base
+                </p>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {UPLOAD_CATEGORIES.map(cat => (
+                    <motion.button
+                      key={cat.id}
+                      onClick={() => setOpenCategory(cat.id)}
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      className={`group flex flex-col items-start gap-3 p-5 rounded-xl border border-border/40 bg-card/40 text-left transition-all cursor-pointer ${cat.color}`}
+                    >
+                      <div className="text-muted-foreground group-hover:scale-105 transition-transform">
+                        {cat.icon}
+                      </div>
+                      <div>
+                        <p className="font-serif text-sm font-medium text-foreground">{cat.label}</p>
+                        <p className="font-sans text-xs text-muted-foreground mt-0.5 leading-snug">{cat.description}</p>
+                      </div>
+                    </motion.button>
+                  ))}
+                </div>
+              </>
+            )}
 
-            {(convsLoading || (conversations && conversations.length > 0)) && (
+            {folders.length > 0 && (convsLoading || (conversations && conversations.length > 0)) && (
               <div className="mt-10">
                 <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
                   Recent sessions

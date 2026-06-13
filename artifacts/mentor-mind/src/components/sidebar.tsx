@@ -184,6 +184,12 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
           <span className="text-[9px] font-sans font-semibold uppercase tracking-widest">People</span>
         </button>
 
+        {folders.length === 0 && !addingFolder && (
+          <p className="px-3 py-1.5 text-[11px] font-sans text-muted-foreground/50 italic">
+            No people yet — add one below
+          </p>
+        )}
+
         {folders.map(folder => (
           <FolderRow
             key={folder.id}
