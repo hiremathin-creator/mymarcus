@@ -1359,6 +1359,102 @@ function ContentUpload({
   );
 }
 
+// --- ADD PERSON CONTENT MODAL (opens automatically after creating a person) ---
+function AddPersonContentModal({
+  folderId,
+  folderName,
+  onClose,
+}: {
+  folderId: string;
+  folderName: string;
+  onClose: () => void;
+}) {
+  const [activeTab, setActiveTab] = useState<Category>("youtube");
+  const { assignToFolder } = useDocumentFolders();
+  const { saveCategory } = useDocumentCategories();
+  const { toast } = useToast();
+
+  const handleDone = (docIds: number[], category: Category) => {
+    if (docIds.length > 0) {
+      assignToFolder(docIds, folderId);
+      saveCategory(docIds, category);
+      toast({
+        title: `Added to ${folderName}`,
+        description: `${docIds.length} item${docIds.length !== 1 ? "s" : ""} queued for indexing.`,
+      });
+    }
+  };
+
+  const tabs: { id: Category; label: string; icon: React.ReactNode }[] = [
+    { id: "youtube", label: "YouTube", icon: <Youtube className="h-3.5 w-3.5" /> },
+    { id: "articles", label: "Articles", icon: <Newspaper className="h-3.5 w-3.5" /> },
+    { id: "biographies", label: "Books", icon: <BookOpen className="h-3.5 w-3.5" /> },
+    { id: "twitter", label: "Twitter", icon: <TwitterXIcon className="h-3.5 w-3.5" /> },
+    { id: "others", label: "Others", icon: <MoreHorizontal className="h-3.5 w-3.5" /> },
+  ];
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <div className="flex items-center gap-2.5">
+            <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+              <User className="h-3.5 w-3.5 text-primary/70" />
+            </div>
+            <div>
+              <DialogTitle className="font-serif text-lg leading-tight">
+                Add content for {folderName}
+              </DialogTitle>
+              <DialogDescription className="font-sans text-xs mt-0.5">
+                Upload anything — you can always add more later.
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <Tabs value={activeTab} onValueChange={v => setActiveTab(v as Category)} className="mt-1">
+          <TabsList className="grid grid-cols-5 h-9 bg-card border border-border/50 font-sans p-0.5 w-full">
+            {tabs.map(t => (
+              <TabsTrigger
+                key={t.id}
+                value={t.id}
+                className="text-[11px] data-[state=active]:bg-background h-7 gap-1 px-1"
+              >
+                {t.icon}
+                <span className="hidden sm:inline">{t.label}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          <div className="mt-4">
+            <TabsContent value="youtube" className="mt-0">
+              <YouTubeUpload onDone={ids => handleDone(ids, "youtube")} />
+            </TabsContent>
+            <TabsContent value="articles" className="mt-0">
+              <ContentUpload category="articles" onDone={ids => handleDone(ids, "articles")} />
+            </TabsContent>
+            <TabsContent value="biographies" className="mt-0">
+              <ContentUpload category="biographies" onDone={ids => handleDone(ids, "biographies")} />
+            </TabsContent>
+            <TabsContent value="twitter" className="mt-0">
+              <TwitterUpload onDone={ids => handleDone(ids, "twitter")} />
+            </TabsContent>
+            <TabsContent value="others" className="mt-0">
+              <OthersUpload onDone={ids => handleDone(ids, "others")} />
+            </TabsContent>
+          </div>
+        </Tabs>
+
+        <div className="flex justify-end pt-1">
+          <Button variant="outline" size="sm" className="font-sans text-xs" onClick={onClose}>
+            Done
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // === MAIN HOME PAGE ===
 export default function Home() {
   const [, setLocation] = useLocation();
@@ -1376,6 +1472,7 @@ export default function Home() {
   const { folders, addFolder } = useFolders();
   const [firstPersonName, setFirstPersonName] = useState("");
   const [pendingFolderId, setPendingFolderId] = useState<string | null>(null);
+  const [newPersonModal, setNewPersonModal] = useState<{ folderId: string; folderName: string } | null>(null);
   const { map: docFolderMap, assignToFolder, getDocIdsForFolder } = useDocumentFolders();
   const { map: categoryMap, saveCategory } = useDocumentCategories();
 
@@ -1385,9 +1482,10 @@ export default function Home() {
   // is still undefined on the first re-render and the person view never shows.
   useEffect(() => {
     if (!pendingFolderId) return;
-    const exists = folders.some(f => f.id === pendingFolderId);
-    if (exists) {
+    const found = folders.find(f => f.id === pendingFolderId);
+    if (found) {
       setLocation(`/?view=people&folder=${encodeURIComponent(pendingFolderId)}`);
+      setNewPersonModal({ folderId: found.id, folderName: found.name });
       setPendingFolderId(null);
     }
   }, [pendingFolderId, folders, setLocation]);
@@ -1839,6 +1937,14 @@ export default function Home() {
           </AnimatePresence>
         </DialogContent>
       </Dialog>
+
+      {newPersonModal && (
+        <AddPersonContentModal
+          folderId={newPersonModal.folderId}
+          folderName={newPersonModal.folderName}
+          onClose={() => setNewPersonModal(null)}
+        />
+      )}
     </div>
   );
 }
