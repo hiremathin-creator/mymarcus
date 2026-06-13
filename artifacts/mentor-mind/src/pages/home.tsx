@@ -1375,8 +1375,22 @@ export default function Home() {
 
   const { folders, addFolder } = useFolders();
   const [firstPersonName, setFirstPersonName] = useState("");
+  const [pendingFolderId, setPendingFolderId] = useState<string | null>(null);
   const { map: docFolderMap, assignToFolder, getDocIdsForFolder } = useDocumentFolders();
   const { map: categoryMap, saveCategory } = useDocumentCategories();
+
+  // Navigate to a newly-created folder only after it has actually landed in
+  // the folders state. addFolder schedules a React state update; calling
+  // setLocation in the same tick races against that update, so activeFolder
+  // is still undefined on the first re-render and the person view never shows.
+  useEffect(() => {
+    if (!pendingFolderId) return;
+    const exists = folders.some(f => f.id === pendingFolderId);
+    if (exists) {
+      setLocation(`/?view=people&folder=${encodeURIComponent(pendingFolderId)}`);
+      setPendingFolderId(null);
+    }
+  }, [pendingFolderId, folders, setLocation]);
 
   const params = new URLSearchParams(search);
   const viewParam = params.get("view");
@@ -1553,7 +1567,7 @@ export default function Home() {
             onAddContent={() => setOpenCategory("others")}
             onAddPerson={(name) => {
               const id = addFolder(name);
-              setLocation(`/?view=people&folder=${encodeURIComponent(id)}`);
+              setPendingFolderId(id);
             }}
           />
         ) : (
@@ -1592,7 +1606,7 @@ export default function Home() {
                       if (!name) return;
                       const id = addFolder(name);
                       setFirstPersonName("");
-                      setLocation(`/?view=people&folder=${encodeURIComponent(id)}`);
+                      setPendingFolderId(id);
                     }}
                   >
                     <input
