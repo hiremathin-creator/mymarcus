@@ -13,13 +13,6 @@ const LEGACY_KEYS = [
   "mymarcus-folders-v4",
 ];
 
-const KNOWN_DEFAULT_IDS = new Set([
-  "steve-jobs",
-  "elon-musk",
-  "gokul-rajaram",
-  "vaibhav-domkundwar",
-  "naval-ravikant",
-]);
 
 function parseValidFolders(raw: string | null): Folder[] | null {
   if (!raw) return null;
@@ -51,22 +44,19 @@ function loadFolders(): Folder[] {
       return current;
     }
 
-    // Migrate from the most recent legacy version that has data
+    // Migrate from the most recent legacy version that has data.
+    // Copy as-is — do not filter or transform the user's existing data.
     for (const legacyKey of [...LEGACY_KEYS].reverse()) {
       const legacy = parseValidFolders(localStorage.getItem(legacyKey));
       if (legacy !== null) {
-        // Filter out the hardcoded default people — keep only user-added ones
-        const userFolders = legacy.filter(f => !KNOWN_DEFAULT_IDS.has(f.id));
-        // Write migrated data to v5
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(userFolders));
-        // Clean up all legacy keys
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(legacy));
         LEGACY_KEYS.forEach(k => localStorage.removeItem(k));
-        return userFolders;
+        return legacy;
       }
     }
   } catch {}
 
-  // Brand-new user — start empty
+  // Brand-new user with no prior data — start empty
   return [];
 }
 
