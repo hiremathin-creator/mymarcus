@@ -125,17 +125,12 @@ export function AddPersonWizard() {
     if (!open) handleClose();
   };
 
-  const handleFinish = (folderId: string, docIds: number[]) => {
-    if (docIds.length > 0 && selectedCategory) {
-      assignToFolder(docIds, folderId);
-      saveCategory(docIds, selectedCategory);
-      toast({
-        title: `Added to ${name.trim()}`,
-        description: `${docIds.length} item${docIds.length !== 1 ? "s" : ""} queued for indexing.`,
-      });
-    }
+  const handleDone = () => {
+    const folderId = createdFolderId;
     handleClose();
-    setLocation(`/?view=people&folder=${encodeURIComponent(folderId)}`);
+    if (folderId) {
+      setLocation(`/?view=people&folder=${encodeURIComponent(folderId)}`);
+    }
   };
 
   const handleSkip = () => {
@@ -161,8 +156,18 @@ export function AddPersonWizard() {
     setStep(3);
   };
 
+  // Called when an upload component finishes successfully.
+  // Assignment happens here immediately — correctness must not depend on the
+  // user clicking "Done" (backdrop close / skip / back all stay safe).
   const handleUploadDone = (docIds: number[]) => {
-    setUploadedDocIds(docIds);
+    if (!createdFolderId || !selectedCategory || docIds.length === 0) return;
+    assignToFolder(docIds, createdFolderId);
+    saveCategory(docIds, selectedCategory);
+    toast({
+      title: `Added to ${name.trim()}`,
+      description: `${docIds.length} item${docIds.length !== 1 ? "s" : ""} queued for indexing.`,
+    });
+    setUploadedDocIds(prev => [...prev, ...docIds]);
   };
 
   const personName = name.trim();
@@ -335,7 +340,7 @@ export function AddPersonWizard() {
                 <Button
                   size="sm"
                   className="gap-1.5"
-                  onClick={() => handleFinish(createdFolderId, uploadedDocIds)}
+                  onClick={handleDone}
                 >
                   {uploadedDocIds.length > 0
                     ? <><CheckCircle2 className="h-3.5 w-3.5" />Done</>
