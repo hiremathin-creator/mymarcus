@@ -132,6 +132,7 @@ export function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
     if (collectedIds.current.length > 0) {
       toast({ title: "Transcripts queued", description: "YouTube videos are being processed." });
+      onDone(collectedIds.current);
     }
   };
 
@@ -165,11 +166,6 @@ export function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }
         </div>
       )}
       <div className="flex justify-end gap-2">
-        {allDone && doneCount > 0 && (
-          <Button variant="outline" size="sm" onClick={() => onDone(collectedIds.current)}>
-            Next →
-          </Button>
-        )}
         <Button onClick={handleStart} disabled={running || validUrls.length === 0}>
           {running
             ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Processing…</>
@@ -235,6 +231,7 @@ export function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }
           queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
           toast({ title: "Tweets indexed", description: successMsg });
           setPhase("done");
+          onDone([id]);
         } else if (doc.status === "failed") {
           stopPolling();
           setError(doc.errorMessage ?? "Failed to import tweets.");
@@ -370,11 +367,6 @@ export function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }
       )}
 
       <div className="flex justify-end gap-2">
-        {isDone && docId !== null && (
-          <Button variant="outline" size="sm" onClick={() => onDone([docId])}>
-            Next →
-          </Button>
-        )}
         {isFailed && (
           <Button variant="outline" size="sm" onClick={reset}>
             Try again
