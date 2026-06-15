@@ -1,0 +1,253 @@
+import { useState } from "react";
+import { useLocation } from "wouter";
+import {
+  ArrowRight, ChevronLeft, User, Users,
+  Youtube, Newspaper, BookOpen, MoreHorizontal,
+} from "lucide-react";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { useFolders } from "@/hooks/use-folders";
+import { useAddPersonWizard } from "@/contexts/add-person-wizard-context";
+import { cn } from "@/lib/utils";
+
+type Category = "youtube" | "biographies" | "articles" | "others" | "twitter";
+
+function TwitterXIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.74l7.73-8.835L1.254 2.25H8.08l4.259 5.629L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117L17.083 19.77z" />
+    </svg>
+  );
+}
+
+const CONTENT_TYPES: {
+  id: Category;
+  label: string;
+  desc: string;
+  icon: React.ReactNode;
+  iconColor: string;
+  hoverClasses: string;
+}[] = [
+  {
+    id: "youtube",
+    label: "YouTube",
+    desc: "Paste video links — we extract the transcript automatically.",
+    icon: <Youtube className="h-5 w-5" />,
+    iconColor: "text-red-400",
+    hoverClasses: "hover:border-red-500/40 hover:bg-red-500/5",
+  },
+  {
+    id: "articles",
+    label: "Articles",
+    desc: "Paste article URLs or upload text from essays and interviews.",
+    icon: <Newspaper className="h-5 w-5" />,
+    iconColor: "text-blue-400",
+    hoverClasses: "hover:border-blue-500/40 hover:bg-blue-500/5",
+  },
+  {
+    id: "biographies",
+    label: "Books",
+    desc: "Upload biographies, memoirs, or any long-form writing.",
+    icon: <BookOpen className="h-5 w-5" />,
+    iconColor: "text-amber-400",
+    hoverClasses: "hover:border-amber-500/40 hover:bg-amber-500/5",
+  },
+  {
+    id: "twitter",
+    label: "Twitter / X",
+    desc: "Import tweets by handle or paste individual tweet URLs.",
+    icon: <TwitterXIcon className="h-5 w-5" />,
+    iconColor: "text-sky-400",
+    hoverClasses: "hover:border-sky-500/40 hover:bg-sky-500/5",
+  },
+  {
+    id: "others",
+    label: "Notes & More",
+    desc: "Record a voice note, paste raw text, or upload any file.",
+    icon: <MoreHorizontal className="h-5 w-5" />,
+    iconColor: "text-purple-400",
+    hoverClasses: "hover:border-purple-500/40 hover:bg-purple-500/5",
+  },
+];
+
+function StepDots({ step }: { step: 1 | 2 }) {
+  return (
+    <div className="flex flex-col items-center gap-1 mt-5">
+      <div className="flex items-center gap-2">
+        {[1, 2].map(n => (
+          <div
+            key={n}
+            className={cn(
+              "h-1.5 w-8 rounded-full transition-colors",
+              step === n ? "bg-primary" : "bg-muted"
+            )}
+          />
+        ))}
+      </div>
+      <p className="text-[10px] font-sans text-muted-foreground/50">
+        Step {step} of 2
+      </p>
+    </div>
+  );
+}
+
+export function AddPersonWizard() {
+  const { isOpen, close } = useAddPersonWizard();
+  const { addFolder } = useFolders();
+  const [, setLocation] = useLocation();
+
+  const [step, setStep] = useState<1 | 2>(1);
+  const [name, setName] = useState("");
+  const [createdFolderId, setCreatedFolderId] = useState<string | null>(null);
+
+  const handleClose = () => {
+    close();
+    setStep(1);
+    setName("");
+    setCreatedFolderId(null);
+  };
+
+  const handleOpenChange = (open: boolean) => {
+    if (!open) handleClose();
+  };
+
+  const handleStep1Submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const id = addFolder(trimmed);
+    setCreatedFolderId(id);
+    setStep(2);
+  };
+
+  const handlePickType = (category: Category) => {
+    if (!createdFolderId) return;
+    handleClose();
+    setLocation(
+      `/?view=people&folder=${encodeURIComponent(createdFolderId)}&addContent=${category}`
+    );
+  };
+
+  const handleSkip = () => {
+    if (!createdFolderId) return;
+    handleClose();
+    setLocation(`/?view=people&folder=${encodeURIComponent(createdFolderId)}`);
+  };
+
+  const personName = name.trim();
+
+  return (
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-w-md p-0 gap-0 overflow-hidden [&>button:first-of-type]:hidden">
+        <div className="p-7">
+          {step === 1 ? (
+            <div>
+              <div className="flex justify-center mb-6">
+                <div className="h-11 w-11 rounded-full bg-primary/10 flex items-center justify-center">
+                  <Users className="h-5 w-5 text-primary/60" />
+                </div>
+              </div>
+
+              <h2 className="font-serif text-xl text-foreground text-center mb-1">
+                Who are you adding?
+              </h2>
+              <p className="text-sm text-muted-foreground text-center font-sans mb-7">
+                A mentor, founder, thinker — or anyone you want to learn from.
+              </p>
+
+              <form onSubmit={handleStep1Submit} className="space-y-3">
+                <input
+                  autoFocus
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                  placeholder="e.g. Paul Graham, my dad, myself…"
+                  className="w-full bg-background border border-border focus:border-primary/50 rounded-lg px-4 py-3 text-foreground placeholder:text-muted-foreground/40 font-sans text-sm outline-none transition-colors focus:ring-1 focus:ring-primary/30"
+                />
+                <Button
+                  type="submit"
+                  disabled={!name.trim()}
+                  className="w-full gap-2"
+                >
+                  Continue
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </form>
+
+              <div className="flex justify-center mt-4">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="text-xs font-sans text-muted-foreground/50 hover:text-muted-foreground transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div className="flex items-center gap-3 mb-6">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="p-1.5 -ml-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                    <User className="h-3.5 w-3.5 text-primary/60" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-serif text-base text-foreground leading-tight truncate">
+                      Add content for {personName}
+                    </p>
+                    <p className="text-xs font-sans text-muted-foreground mt-0.5">
+                      What do you have for them?
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                {CONTENT_TYPES.map(t => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => handlePickType(t.id)}
+                    className={cn(
+                      "group flex items-center gap-4 w-full text-left px-4 py-3 rounded-xl border border-border/50 bg-card/30 transition-all cursor-pointer",
+                      t.hoverClasses
+                    )}
+                  >
+                    <div className={cn("shrink-0 transition-colors text-muted-foreground/50 group-hover:opacity-100", t.iconColor, "opacity-70")}>
+                      {t.icon}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-serif text-sm font-medium text-foreground">{t.label}</p>
+                      <p className="text-xs font-sans text-muted-foreground mt-0.5 leading-snug">{t.desc}</p>
+                    </div>
+                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/30 shrink-0 ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex justify-center mt-5">
+                <button
+                  type="button"
+                  onClick={handleSkip}
+                  className="text-xs font-sans text-muted-foreground/50 hover:text-muted-foreground transition-colors underline underline-offset-2"
+                >
+                  Skip — I'll add content later
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="border-t border-border/30 px-7 pb-5 pt-1">
+          <StepDots step={step} />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

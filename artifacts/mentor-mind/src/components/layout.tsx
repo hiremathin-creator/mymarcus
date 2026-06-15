@@ -2,6 +2,8 @@ import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Plus, PanelLeft, LogOut, Trash2, ChevronDown } from "lucide-react";
 import { FoldersProvider } from "@/hooks/use-folders";
+import { AddPersonWizardProvider } from "@/contexts/add-person-wizard-context";
+import { AddPersonWizard } from "./add-person-wizard";
 import { Button } from "@/components/ui/button";
 import { Sidebar } from "./sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -153,6 +155,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
   return (
     <FoldersProvider>
+    <AddPersonWizardProvider>
+    <AddPersonWizard />
     <div className="h-[100dvh] flex flex-col bg-background text-foreground overflow-hidden">
       <header className="border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50 shrink-0">
         <div className="px-3 h-14 flex items-center justify-between">
@@ -208,6 +212,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </main>
       </div>
     </div>
+    </AddPersonWizardProvider>
     </FoldersProvider>
   );
 }

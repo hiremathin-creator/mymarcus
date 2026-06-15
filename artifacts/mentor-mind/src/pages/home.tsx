@@ -38,6 +38,7 @@ import { useFolders } from "@/hooks/use-folders";
 import { useDocumentFolders } from "@/hooks/use-document-folders";
 import { useDocumentCategories } from "@/hooks/use-document-categories";
 import { useWorkspace } from "@/hooks/use-workspace";
+import { useAddPersonWizard } from "@/contexts/add-person-wizard-context";
 
 type Category = "youtube" | "biographies" | "articles" | "others" | "twitter";
 
@@ -194,9 +195,8 @@ function PeopleHubView({
   docFolderMap: Record<number, string>;
   onFolderClick: (id: string) => void;
   onAddContent: () => void;
-  onAddPerson: (name: string) => void;
+  onAddPerson: () => void;
 }) {
-  const [hubPersonName, setHubPersonName] = useState("");
   const getCount = (folderId: string) =>
     Object.values(docFolderMap).filter(fid => fid === folderId).length;
 
@@ -218,27 +218,10 @@ function PeopleHubView({
               Add a person to start building their knowledge profile.
             </p>
           </div>
-          <form
-            className="flex w-full max-w-xs gap-2"
-            onSubmit={e => {
-              e.preventDefault();
-              const name = hubPersonName.trim();
-              if (!name) return;
-              onAddPerson(name);
-              setHubPersonName("");
-            }}
-          >
-            <input
-              autoFocus
-              value={hubPersonName}
-              onChange={e => setHubPersonName(e.target.value)}
-              placeholder="Name…"
-              className="flex-1 min-w-0 bg-background border border-border rounded-lg px-3 py-2 text-sm font-sans outline-none focus:ring-1 focus:ring-primary/60 placeholder:text-muted-foreground/50"
-            />
-            <Button type="submit" size="sm" disabled={!hubPersonName.trim()} className="shrink-0">
-              Add
-            </Button>
-          </form>
+          <Button onClick={onAddPerson} className="gap-2">
+            <Users className="h-4 w-4" />
+            Add your first person
+          </Button>
         </div>
       </motion.div>
     );
@@ -258,10 +241,16 @@ function PeopleHubView({
             People
           </p>
         </div>
-        <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5" onClick={onAddContent}>
-          <Upload className="h-3.5 w-3.5" />
-          Add content
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" className="font-sans text-xs gap-1.5 text-muted-foreground hover:text-foreground" onClick={onAddPerson}>
+            <Users className="h-3.5 w-3.5" />
+            Add person
+          </Button>
+          <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5" onClick={onAddContent}>
+            <Upload className="h-3.5 w-3.5" />
+            Add content
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -1359,102 +1348,6 @@ function ContentUpload({
   );
 }
 
-// --- ADD PERSON CONTENT MODAL (opens automatically after creating a person) ---
-function AddPersonContentModal({
-  folderId,
-  folderName,
-  onClose,
-}: {
-  folderId: string;
-  folderName: string;
-  onClose: () => void;
-}) {
-  const [activeTab, setActiveTab] = useState<Category>("youtube");
-  const { assignToFolder } = useDocumentFolders();
-  const { saveCategory } = useDocumentCategories();
-  const { toast } = useToast();
-
-  const handleDone = (docIds: number[], category: Category) => {
-    if (docIds.length > 0) {
-      assignToFolder(docIds, folderId);
-      saveCategory(docIds, category);
-      toast({
-        title: `Added to ${folderName}`,
-        description: `${docIds.length} item${docIds.length !== 1 ? "s" : ""} queued for indexing.`,
-      });
-    }
-  };
-
-  const tabs: { id: Category; label: string; icon: React.ReactNode }[] = [
-    { id: "youtube", label: "YouTube", icon: <Youtube className="h-3.5 w-3.5" /> },
-    { id: "articles", label: "Articles", icon: <Newspaper className="h-3.5 w-3.5" /> },
-    { id: "biographies", label: "Books", icon: <BookOpen className="h-3.5 w-3.5" /> },
-    { id: "twitter", label: "Twitter", icon: <TwitterXIcon className="h-3.5 w-3.5" /> },
-    { id: "others", label: "Others", icon: <MoreHorizontal className="h-3.5 w-3.5" /> },
-  ];
-
-  return (
-    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-xl">
-        <DialogHeader>
-          <div className="flex items-center gap-2.5">
-            <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-              <User className="h-3.5 w-3.5 text-primary/70" />
-            </div>
-            <div>
-              <DialogTitle className="font-serif text-lg leading-tight">
-                Add content for {folderName}
-              </DialogTitle>
-              <DialogDescription className="font-sans text-xs mt-0.5">
-                Upload anything — you can always add more later.
-              </DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
-
-        <Tabs value={activeTab} onValueChange={v => setActiveTab(v as Category)} className="mt-1">
-          <TabsList className="grid grid-cols-5 h-9 bg-card border border-border/50 font-sans p-0.5 w-full">
-            {tabs.map(t => (
-              <TabsTrigger
-                key={t.id}
-                value={t.id}
-                className="text-[11px] data-[state=active]:bg-background h-7 gap-1 px-1"
-              >
-                {t.icon}
-                <span className="hidden sm:inline">{t.label}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-
-          <div className="mt-4">
-            <TabsContent value="youtube" className="mt-0">
-              <YouTubeUpload onDone={ids => handleDone(ids, "youtube")} />
-            </TabsContent>
-            <TabsContent value="articles" className="mt-0">
-              <ContentUpload category="articles" onDone={ids => handleDone(ids, "articles")} />
-            </TabsContent>
-            <TabsContent value="biographies" className="mt-0">
-              <ContentUpload category="biographies" onDone={ids => handleDone(ids, "biographies")} />
-            </TabsContent>
-            <TabsContent value="twitter" className="mt-0">
-              <TwitterUpload onDone={ids => handleDone(ids, "twitter")} />
-            </TabsContent>
-            <TabsContent value="others" className="mt-0">
-              <OthersUpload onDone={ids => handleDone(ids, "others")} />
-            </TabsContent>
-          </div>
-        </Tabs>
-
-        <div className="flex justify-end pt-1">
-          <Button variant="outline" size="sm" className="font-sans text-xs" onClick={onClose}>
-            Done
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 // === MAIN HOME PAGE ===
 export default function Home() {
   const [, setLocation] = useLocation();
@@ -1468,34 +1361,32 @@ export default function Home() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const { mentorId, isLoading: workspaceLoading } = useWorkspace();
+  const { open: openWizard } = useAddPersonWizard();
 
-  const { folders, addFolder } = useFolders();
-  const [firstPersonName, setFirstPersonName] = useState("");
-  const [pendingFolderId, setPendingFolderId] = useState<string | null>(null);
-  const [newPersonModal, setNewPersonModal] = useState<{ folderId: string; folderName: string } | null>(null);
+  const { folders } = useFolders();
   const { map: docFolderMap, assignToFolder, getDocIdsForFolder } = useDocumentFolders();
   const { map: categoryMap, saveCategory } = useDocumentCategories();
-
-  // Navigate to a newly-created folder only after it has actually landed in
-  // the folders state. addFolder schedules a React state update; calling
-  // setLocation in the same tick races against that update, so activeFolder
-  // is still undefined on the first re-render and the person view never shows.
-  useEffect(() => {
-    if (!pendingFolderId) return;
-    const found = folders.find(f => f.id === pendingFolderId);
-    if (found) {
-      setLocation(`/?view=people&folder=${encodeURIComponent(pendingFolderId)}`);
-      setNewPersonModal({ folderId: found.id, folderName: found.name });
-      setPendingFolderId(null);
-    }
-  }, [pendingFolderId, folders, setLocation]);
 
   const params = new URLSearchParams(search);
   const viewParam = params.get("view");
   const activeFolderId = params.get("folder");
   const activeCat = params.get("cat") as Category | null;
+  const addContentParam = params.get("addContent") as Category | null;
   const inPeopleView = viewParam === "people";
   const activeFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
+
+  // Auto-open upload dialog when wizard redirects with ?addContent=<category>
+  useEffect(() => {
+    if (addContentParam) {
+      setOpenCategory(addContentParam);
+      // Remove the param from the URL without re-navigating
+      const clean = new URLSearchParams(params);
+      clean.delete("addContent");
+      const qs = clean.toString();
+      setLocation(`/?${qs}`, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addContentParam]);
 
   const { data: documents, isLoading: docsLoading } = useListDocuments(mentorId ?? 0, {
     query: { queryKey: getListDocumentsQueryKey(mentorId ?? 0), enabled: !!mentorId }
@@ -1663,10 +1554,7 @@ export default function Home() {
             docFolderMap={docFolderMap}
             onFolderClick={(id) => setLocation(`/?view=people&folder=${encodeURIComponent(id)}`)}
             onAddContent={() => setOpenCategory("others")}
-            onAddPerson={(name) => {
-              const id = addFolder(name);
-              setPendingFolderId(id);
-            }}
+            onAddPerson={openWizard}
           />
         ) : (
           // Default home: onboarding (if empty) or how-it-works + upload boxes + sessions
@@ -1696,34 +1584,10 @@ export default function Home() {
                       Add them here, then upload their interviews, books, or tweets.
                     </p>
                   </div>
-                  <form
-                    className="flex w-full max-w-sm gap-2"
-                    onSubmit={e => {
-                      e.preventDefault();
-                      const name = firstPersonName.trim();
-                      if (!name) return;
-                      const id = addFolder(name);
-                      setFirstPersonName("");
-                      setPendingFolderId(id);
-                    }}
-                  >
-                    <input
-                      autoFocus
-                      value={firstPersonName}
-                      onChange={e => setFirstPersonName(e.target.value)}
-                      placeholder="e.g. Paul Graham, my dad, myself…"
-                      className="flex-1 min-w-0 bg-background border border-border rounded-lg px-3 py-2 text-sm font-sans outline-none focus:ring-1 focus:ring-primary/60 placeholder:text-muted-foreground/50"
-                    />
-                    <Button
-                      type="submit"
-                      size="sm"
-                      disabled={!firstPersonName.trim()}
-                      className="gap-1.5 shrink-0"
-                    >
-                      Add
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Button>
-                  </form>
+                  <Button onClick={openWizard} className="gap-2">
+                    <Users className="h-4 w-4" />
+                    Add your first person
+                  </Button>
                 </div>
               </motion.div>
             )}
@@ -1938,13 +1802,6 @@ export default function Home() {
         </DialogContent>
       </Dialog>
 
-      {newPersonModal && (
-        <AddPersonContentModal
-          folderId={newPersonModal.folderId}
-          folderName={newPersonModal.folderName}
-          onClose={() => setNewPersonModal(null)}
-        />
-      )}
     </div>
   );
 }

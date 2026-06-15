@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useFolders } from "@/hooks/use-folders";
 import { useDocumentFolders } from "@/hooks/use-document-folders";
+import { useAddPersonWizard } from "@/contexts/add-person-wizard-context";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -115,21 +116,18 @@ function FolderRow({ id, name, isActive, docCount, isMobile, onRename, onDelete,
 }
 
 export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
-  const { folders, addFolder, renameFolder, deleteFolder } = useFolders();
+  const { folders, renameFolder, deleteFolder } = useFolders();
   const { getDocIdsForFolder } = useDocumentFolders();
+  const { open: openWizard } = useAddPersonWizard();
   const [, setLocation] = useLocation();
   const search = useSearch();
   const params = new URLSearchParams(search);
   const activeFolderId = params.get("folder");
   const isInPeopleHub = params.get("view") === "people" || activeFolderId !== null;
 
-  const [addingFolder, setAddingFolder] = useState(false);
-  const [newFolderName, setNewFolderName] = useState("");
-
-  const handleAdd = () => {
-    if (newFolderName.trim()) addFolder(newFolderName.trim());
-    setNewFolderName("");
-    setAddingFolder(false);
+  const handleAddPerson = () => {
+    openWizard();
+    if (isMobile) onClose();
   };
 
   const handleFolderClick = (id: string) => {
@@ -153,7 +151,7 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
             variant="ghost"
             size="icon"
             className="h-6 w-6 text-muted-foreground hover:text-foreground"
-            onClick={() => setAddingFolder(true)}
+            onClick={handleAddPerson}
             title="Add person"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -184,9 +182,9 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
           <span className="text-[9px] font-sans font-semibold uppercase tracking-widest">People</span>
         </button>
 
-        {folders.length === 0 && !addingFolder && (
+        {folders.length === 0 && (
           <p className="px-3 py-1.5 text-[11px] font-sans text-muted-foreground/50 italic">
-            No people yet — add one below
+            No people yet
           </p>
         )}
 
@@ -204,34 +202,16 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
           />
         ))}
 
-        {addingFolder ? (
-          <div className="flex items-center gap-2 px-2 py-[6px] mx-1">
-            <User className="h-3.5 w-3.5 text-primary/50 shrink-0" />
-            <input
-              autoFocus
-              value={newFolderName}
-              onChange={e => setNewFolderName(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === "Enter") handleAdd();
-                if (e.key === "Escape") { setAddingFolder(false); setNewFolderName(""); }
-              }}
-              onBlur={handleAdd}
-              placeholder="Name…"
-              className="flex-1 min-w-0 bg-transparent border-b border-primary/60 text-xs font-sans outline-none text-foreground placeholder:text-muted-foreground/50 pb-0.5"
-            />
-          </div>
-        ) : (
-          <button
-            onClick={() => setAddingFolder(true)}
-            className={cn(
-              "flex items-center gap-2 px-2 mx-1 w-[calc(100%-8px)] rounded-md text-muted-foreground/60 hover:text-muted-foreground hover:bg-accent/40 transition-colors",
-              isMobile ? "py-2.5 min-h-[44px]" : "py-[6px]"
-            )}
-          >
-            <Plus className="h-3.5 w-3.5 shrink-0" />
-            <span className="text-xs font-sans">Add person</span>
-          </button>
-        )}
+        <button
+          onClick={handleAddPerson}
+          className={cn(
+            "flex items-center gap-2 px-2 mx-1 w-[calc(100%-8px)] rounded-md text-muted-foreground/60 hover:text-muted-foreground hover:bg-accent/40 transition-colors",
+            isMobile ? "py-2.5 min-h-[44px]" : "py-[6px]"
+          )}
+        >
+          <Plus className="h-3.5 w-3.5 shrink-0" />
+          <span className="text-xs font-sans">Add person</span>
+        </button>
       </div>
     </>
   );
