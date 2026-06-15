@@ -2,23 +2,26 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import {
   ArrowRight, ChevronLeft, User, Users,
-  Youtube, Newspaper, BookOpen, MoreHorizontal,
+  Youtube, Newspaper, BookOpen, MoreHorizontal, CheckCircle2,
 } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useFolders } from "@/hooks/use-folders";
+import { useDocumentFolders } from "@/hooks/use-document-folders";
+import { useDocumentCategories } from "@/hooks/use-document-categories";
 import { useAddPersonWizard } from "@/contexts/add-person-wizard-context";
 import { cn } from "@/lib/utils";
+import {
+  type Category,
+  TwitterXIcon,
+  YouTubeUpload,
+  TwitterUpload,
+  OthersUpload,
+  ContentUpload,
+} from "@/components/upload-forms";
+import { useToast } from "@/hooks/use-toast";
 
-type Category = "youtube" | "biographies" | "articles" | "others" | "twitter";
-
-function TwitterXIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.74l7.73-8.835L1.254 2.25H8.08l4.259 5.629L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117L17.083 19.77z" />
-    </svg>
-  );
-}
+type Step = 1 | 2 | 3;
 
 const CONTENT_TYPES: {
   id: Category;
@@ -70,22 +73,22 @@ const CONTENT_TYPES: {
   },
 ];
 
-function StepDots({ step }: { step: 1 | 2 }) {
+function StepDots({ step }: { step: Step }) {
   return (
     <div className="flex flex-col items-center gap-1 mt-5">
       <div className="flex items-center gap-2">
-        {[1, 2].map(n => (
+        {[1, 2, 3].map(n => (
           <div
             key={n}
             className={cn(
-              "h-1.5 w-8 rounded-full transition-colors",
-              step === n ? "bg-primary" : "bg-muted"
+              "h-1.5 rounded-full transition-all",
+              step === n ? "w-8 bg-primary" : "w-4 bg-muted"
             )}
           />
         ))}
       </div>
       <p className="text-[10px] font-sans text-muted-foreground/50">
-        Step {step} of 2
+        Step {step} of 3
       </p>
     </div>
   );
@@ -94,21 +97,53 @@ function StepDots({ step }: { step: 1 | 2 }) {
 export function AddPersonWizard() {
   const { isOpen, close } = useAddPersonWizard();
   const { addFolder } = useFolders();
+  const { assignToFolder } = useDocumentFolders();
+  const { saveCategory } = useDocumentCategories();
+  const { toast } = useToast();
   const [, setLocation] = useLocation();
 
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<Step>(1);
   const [name, setName] = useState("");
   const [createdFolderId, setCreatedFolderId] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
+  const [uploadedDocIds, setUploadedDocIds] = useState<number[]>([]);
 
-  const handleClose = () => {
-    close();
+  const resetWizard = () => {
     setStep(1);
     setName("");
     setCreatedFolderId(null);
+    setSelectedCategory(null);
+    setUploadedDocIds([]);
+  };
+
+  const handleClose = () => {
+    close();
+    resetWizard();
   };
 
   const handleOpenChange = (open: boolean) => {
     if (!open) handleClose();
+  };
+
+  const handleFinish = (folderId: string, docIds: number[]) => {
+    if (docIds.length > 0 && selectedCategory) {
+      assignToFolder(docIds, folderId);
+      saveCategory(docIds, selectedCategory);
+      toast({
+        title: `Added to ${name.trim()}`,
+        description: `${docIds.length} item${docIds.length !== 1 ? "s" : ""} queued for indexing.`,
+      });
+    }
+    handleClose();
+    setLocation(`/?view=people&folder=${encodeURIComponent(folderId)}`);
+  };
+
+  const handleSkip = () => {
+    const folderId = createdFolderId;
+    handleClose();
+    if (folderId) {
+      setLocation(`/?view=people&folder=${encodeURIComponent(folderId)}`);
+    }
   };
 
   const handleStep1Submit = (e: React.FormEvent) => {
@@ -121,26 +156,25 @@ export function AddPersonWizard() {
   };
 
   const handlePickType = (category: Category) => {
-    if (!createdFolderId) return;
-    handleClose();
-    setLocation(
-      `/?view=people&folder=${encodeURIComponent(createdFolderId)}&addContent=${category}`
-    );
+    setSelectedCategory(category);
+    setUploadedDocIds([]);
+    setStep(3);
   };
 
-  const handleSkip = () => {
-    if (!createdFolderId) return;
-    handleClose();
-    setLocation(`/?view=people&folder=${encodeURIComponent(createdFolderId)}`);
+  const handleUploadDone = (docIds: number[]) => {
+    setUploadedDocIds(docIds);
   };
 
   const personName = name.trim();
+  const selectedType = CONTENT_TYPES.find(t => t.id === selectedCategory);
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-md p-0 gap-0 overflow-hidden [&>button:first-of-type]:hidden">
         <div className="p-7">
-          {step === 1 ? (
+
+          {/* ── STEP 1: Name ── */}
+          {step === 1 && (
             <div>
               <div className="flex justify-center mb-6">
                 <div className="h-11 w-11 rounded-full bg-primary/10 flex items-center justify-center">
@@ -183,7 +217,10 @@ export function AddPersonWizard() {
                 </button>
               </div>
             </div>
-          ) : (
+          )}
+
+          {/* ── STEP 2: Pick content type ── */}
+          {step === 2 && (
             <div>
               <div className="flex items-center gap-3 mb-6">
                 <button
@@ -199,10 +236,10 @@ export function AddPersonWizard() {
                   </div>
                   <div className="min-w-0">
                     <p className="font-serif text-base text-foreground leading-tight truncate">
-                      Add content for {personName}
+                      What do you have for {personName}?
                     </p>
                     <p className="text-xs font-sans text-muted-foreground mt-0.5">
-                      What do you have for them?
+                      Pick a content type to upload
                     </p>
                   </div>
                 </div>
@@ -239,6 +276,71 @@ export function AddPersonWizard() {
                 >
                   Skip — I'll add content later
                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* ── STEP 3: Upload UI ── */}
+          {step === 3 && selectedCategory && createdFolderId && (
+            <div>
+              {/* Header */}
+              <div className="flex items-center gap-3 mb-6">
+                <button
+                  type="button"
+                  onClick={() => { setStep(2); setUploadedDocIds([]); }}
+                  className="p-1.5 -ml-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={cn("h-7 w-7 rounded-lg flex items-center justify-center shrink-0 text-muted-foreground/60", selectedType?.iconColor)}>
+                    {selectedType?.icon}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-serif text-base text-foreground leading-tight">
+                      {selectedType?.label} for {personName}
+                    </p>
+                    <p className="text-xs font-sans text-muted-foreground mt-0.5">
+                      Upload content, then click Done
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Upload form */}
+              <div className="overflow-y-auto max-h-[55vh] pr-0.5">
+                {selectedCategory === "youtube" && (
+                  <YouTubeUpload onDone={handleUploadDone} />
+                )}
+                {selectedCategory === "twitter" && (
+                  <TwitterUpload onDone={handleUploadDone} />
+                )}
+                {selectedCategory === "others" && (
+                  <OthersUpload onDone={handleUploadDone} />
+                )}
+                {(selectedCategory === "articles" || selectedCategory === "biographies") && (
+                  <ContentUpload category={selectedCategory} onDone={handleUploadDone} />
+                )}
+              </div>
+
+              {/* Footer: Done / Skip */}
+              <div className="flex items-center justify-between mt-5 pt-4 border-t border-border/30">
+                <button
+                  type="button"
+                  onClick={handleSkip}
+                  className="text-xs font-sans text-muted-foreground/50 hover:text-muted-foreground transition-colors underline underline-offset-2"
+                >
+                  I'll add more later
+                </button>
+                <Button
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => handleFinish(createdFolderId, uploadedDocIds)}
+                >
+                  {uploadedDocIds.length > 0
+                    ? <><CheckCircle2 className="h-3.5 w-3.5" />Done</>
+                    : <>Done</>}
+                </Button>
               </div>
             </div>
           )}
