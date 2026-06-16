@@ -18,12 +18,14 @@ import type {
 
 import type {
   ApiError,
+  BulkUpsertFolderAssignmentsBody,
   Conversation,
   ConversationWithMessages,
   CreateConversationBody,
   CreateFolderBody,
   CreateMentorBody,
   Document,
+  FolderAssignment,
   FolderItem,
   HealthStatus,
   IngestTextBody,
@@ -1907,6 +1909,338 @@ export const useDeleteFolder = <
   TContext
 > => {
   return useMutation(getDeleteFolderMutationOptions(options));
+};
+
+/**
+ * @summary List all document-folder and document-category assignments for the authenticated user
+ */
+export const getListFolderAssignmentsUrl = () => {
+  return `/api/folder-assignments`;
+};
+
+export const listFolderAssignments = async (
+  options?: RequestInit,
+): Promise<FolderAssignment[]> => {
+  return customFetch<FolderAssignment[]>(getListFolderAssignmentsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListFolderAssignmentsQueryKey = () => {
+  return [`/api/folder-assignments`] as const;
+};
+
+export const getListFolderAssignmentsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listFolderAssignments>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listFolderAssignments>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListFolderAssignmentsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listFolderAssignments>>
+  > = ({ signal }) => listFolderAssignments({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listFolderAssignments>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListFolderAssignmentsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listFolderAssignments>>
+>;
+export type ListFolderAssignmentsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all document-folder and document-category assignments for the authenticated user
+ */
+
+export function useListFolderAssignments<
+  TData = Awaited<ReturnType<typeof listFolderAssignments>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listFolderAssignments>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListFolderAssignmentsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Bulk upsert document assignments (folder and/or category)
+ */
+export const getBulkUpsertFolderAssignmentsUrl = () => {
+  return `/api/folder-assignments`;
+};
+
+export const bulkUpsertFolderAssignments = async (
+  bulkUpsertFolderAssignmentsBody: BulkUpsertFolderAssignmentsBody,
+  options?: RequestInit,
+): Promise<FolderAssignment[]> => {
+  return customFetch<FolderAssignment[]>(getBulkUpsertFolderAssignmentsUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkUpsertFolderAssignmentsBody),
+  });
+};
+
+export const getBulkUpsertFolderAssignmentsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkUpsertFolderAssignments>>,
+    TError,
+    { data: BodyType<BulkUpsertFolderAssignmentsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof bulkUpsertFolderAssignments>>,
+  TError,
+  { data: BodyType<BulkUpsertFolderAssignmentsBody> },
+  TContext
+> => {
+  const mutationKey = ["bulkUpsertFolderAssignments"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof bulkUpsertFolderAssignments>>,
+    { data: BodyType<BulkUpsertFolderAssignmentsBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return bulkUpsertFolderAssignments(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BulkUpsertFolderAssignmentsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof bulkUpsertFolderAssignments>>
+>;
+export type BulkUpsertFolderAssignmentsMutationBody =
+  BodyType<BulkUpsertFolderAssignmentsBody>;
+export type BulkUpsertFolderAssignmentsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Bulk upsert document assignments (folder and/or category)
+ */
+export const useBulkUpsertFolderAssignments = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkUpsertFolderAssignments>>,
+    TError,
+    { data: BodyType<BulkUpsertFolderAssignmentsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkUpsertFolderAssignments>>,
+  TError,
+  { data: BodyType<BulkUpsertFolderAssignmentsBody> },
+  TContext
+> => {
+  return useMutation(getBulkUpsertFolderAssignmentsMutationOptions(options));
+};
+
+/**
+ * @summary Remove the folder/category assignment for a specific document
+ */
+export const getDeleteFolderAssignmentUrl = (documentId: number) => {
+  return `/api/folder-assignments/${documentId}`;
+};
+
+export const deleteFolderAssignment = async (
+  documentId: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteFolderAssignmentUrl(documentId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteFolderAssignmentMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteFolderAssignment>>,
+    TError,
+    { documentId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteFolderAssignment>>,
+  TError,
+  { documentId: number },
+  TContext
+> => {
+  const mutationKey = ["deleteFolderAssignment"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteFolderAssignment>>,
+    { documentId: number }
+  > = (props) => {
+    const { documentId } = props ?? {};
+
+    return deleteFolderAssignment(documentId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteFolderAssignmentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteFolderAssignment>>
+>;
+
+export type DeleteFolderAssignmentMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Remove the folder/category assignment for a specific document
+ */
+export const useDeleteFolderAssignment = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteFolderAssignment>>,
+    TError,
+    { documentId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteFolderAssignment>>,
+  TError,
+  { documentId: number },
+  TContext
+> => {
+  return useMutation(getDeleteFolderAssignmentMutationOptions(options));
+};
+
+/**
+ * @summary Remove all document assignments for a specific folder
+ */
+export const getDeleteFolderAssignmentsByFolderUrl = (folderId: number) => {
+  return `/api/folder-assignments/by-folder/${folderId}`;
+};
+
+export const deleteFolderAssignmentsByFolder = async (
+  folderId: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteFolderAssignmentsByFolderUrl(folderId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteFolderAssignmentsByFolderMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteFolderAssignmentsByFolder>>,
+    TError,
+    { folderId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteFolderAssignmentsByFolder>>,
+  TError,
+  { folderId: number },
+  TContext
+> => {
+  const mutationKey = ["deleteFolderAssignmentsByFolder"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteFolderAssignmentsByFolder>>,
+    { folderId: number }
+  > = (props) => {
+    const { folderId } = props ?? {};
+
+    return deleteFolderAssignmentsByFolder(folderId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteFolderAssignmentsByFolderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteFolderAssignmentsByFolder>>
+>;
+
+export type DeleteFolderAssignmentsByFolderMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Remove all document assignments for a specific folder
+ */
+export const useDeleteFolderAssignmentsByFolder = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteFolderAssignmentsByFolder>>,
+    TError,
+    { folderId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteFolderAssignmentsByFolder>>,
+  TError,
+  { folderId: number },
+  TContext
+> => {
+  return useMutation(
+    getDeleteFolderAssignmentsByFolderMutationOptions(options),
+  );
 };
 
 /**

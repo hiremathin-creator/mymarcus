@@ -17,6 +17,8 @@ tags:
     description: Mentor chat conversations
   - name: folders
     description: People folders
+  - name: folder-assignments
+    description: Document-to-folder and document-to-category assignments
 paths:
   /healthz:
     get:
@@ -544,6 +546,70 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
 
+  /folder-assignments:
+    get:
+      operationId: listFolderAssignments
+      tags: [folder-assignments]
+      summary: List all document-folder and document-category assignments for the authenticated user
+      responses:
+        "200":
+          description: List of assignments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FolderAssignment"
+    put:
+      operationId: bulkUpsertFolderAssignments
+      tags: [folder-assignments]
+      summary: Bulk upsert document assignments (folder and/or category)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkUpsertFolderAssignmentsBody"
+      responses:
+        "200":
+          description: Updated list of all assignments for the user
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FolderAssignment"
+
+  /folder-assignments/{documentId}:
+    delete:
+      operationId: deleteFolderAssignment
+      tags: [folder-assignments]
+      summary: Remove the folder/category assignment for a specific document
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /folder-assignments/by-folder/{folderId}:
+    delete:
+      operationId: deleteFolderAssignmentsByFolder
+      tags: [folder-assignments]
+      summary: Remove all document assignments for a specific folder
+      parameters:
+        - name: folderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
   /conversations/{id}/messages:
     post:
       operationId: sendMessage
@@ -883,6 +949,45 @@ components:
           type: string
       required:
         - content
+
+    FolderAssignment:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: string
+        documentId:
+          type: integer
+        folderId:
+          type: ["integer", "null"]
+        category:
+          type: ["string", "null"]
+      required:
+        - id
+        - userId
+        - documentId
+        - folderId
+        - category
+
+    BulkUpsertFolderAssignmentsBody:
+      type: object
+      properties:
+        assignments:
+          type: array
+          items:
+            type: object
+            properties:
+              documentId:
+                type: integer
+              folderId:
+                type: ["integer", "null"]
+              category:
+                type: ["string", "null"]
+            required:
+              - documentId
+      required:
+        - assignments
 
     FolderItem:
       type: object

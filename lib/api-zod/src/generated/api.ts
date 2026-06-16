@@ -348,6 +348,58 @@ export const DeleteFolderParams = zod.object({
 });
 
 /**
+ * @summary List all document-folder and document-category assignments for the authenticated user
+ */
+export const ListFolderAssignmentsResponseItem = zod.object({
+  id: zod.number(),
+  userId: zod.string(),
+  documentId: zod.number(),
+  folderId: zod.number().nullable(),
+  category: zod.string().nullable(),
+});
+export const ListFolderAssignmentsResponse = zod.array(
+  ListFolderAssignmentsResponseItem,
+);
+
+/**
+ * @summary Bulk upsert document assignments (folder and/or category)
+ */
+export const BulkUpsertFolderAssignmentsBody = zod.object({
+  assignments: zod.array(
+    zod.object({
+      documentId: zod.number(),
+      folderId: zod.number().nullish(),
+      category: zod.string().nullish(),
+    }),
+  ),
+});
+
+export const BulkUpsertFolderAssignmentsResponseItem = zod.object({
+  id: zod.number(),
+  userId: zod.string(),
+  documentId: zod.number(),
+  folderId: zod.number().nullable(),
+  category: zod.string().nullable(),
+});
+export const BulkUpsertFolderAssignmentsResponse = zod.array(
+  BulkUpsertFolderAssignmentsResponseItem,
+);
+
+/**
+ * @summary Remove the folder/category assignment for a specific document
+ */
+export const DeleteFolderAssignmentParams = zod.object({
+  documentId: zod.coerce.number(),
+});
+
+/**
+ * @summary Remove all document assignments for a specific folder
+ */
+export const DeleteFolderAssignmentsByFolderParams = zod.object({
+  folderId: zod.coerce.number(),
+});
+
+/**
  * Streams the AI response as SSE. Each event is data: {"content": "..."}.
 Final event is data: {"done": true}.
 Uses RAG to retrieve relevant passages from the mentor's knowledge base.

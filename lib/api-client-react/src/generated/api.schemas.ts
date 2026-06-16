@@ -162,6 +162,28 @@ export interface SendMessageBody {
   content: string;
 }
 
+export interface FolderAssignment {
+  id: number;
+  userId: string;
+  documentId: number;
+  /** @nullable */
+  folderId: number | null;
+  /** @nullable */
+  category: string | null;
+}
+
+export type BulkUpsertFolderAssignmentsBodyAssignmentsItem = {
+  documentId: number;
+  /** @nullable */
+  folderId?: number | null;
+  /** @nullable */
+  category?: string | null;
+};
+
+export interface BulkUpsertFolderAssignmentsBody {
+  assignments: BulkUpsertFolderAssignmentsBodyAssignmentsItem[];
+}
+
 export interface FolderItem {
   id: number;
   userId: string;
