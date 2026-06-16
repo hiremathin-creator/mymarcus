@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useLocation, useSearch } from "wouter";
 import { X, Plus, Pencil, Trash2, User, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useFolders } from "@/hooks/use-folders";
 import { useDocumentFolders } from "@/hooks/use-document-folders";
@@ -116,7 +117,7 @@ function FolderRow({ id, name, isActive, docCount, isMobile, onRename, onDelete,
 }
 
 export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
-  const { folders, renameFolder, deleteFolder } = useFolders();
+  const { folders, isLoading: foldersLoading, renameFolder, deleteFolder } = useFolders();
   const { getDocIdsForFolder } = useDocumentFolders();
   const { open: openWizard } = useAddPersonWizard();
   const [, setLocation] = useLocation();
@@ -182,11 +183,20 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
           <span className="text-[9px] font-sans font-semibold uppercase tracking-widest">People</span>
         </button>
 
-        {folders.length === 0 && (
+        {foldersLoading ? (
+          <div className="px-2 mx-1 space-y-1 py-1">
+            {[0, 1, 2].map(i => (
+              <div key={i} className="flex items-center gap-2 py-1.5">
+                <Skeleton className="h-3.5 w-3.5 rounded-full shrink-0" />
+                <Skeleton className="h-3 flex-1 rounded" />
+              </div>
+            ))}
+          </div>
+        ) : folders.length === 0 ? (
           <p className="px-3 py-1.5 text-[11px] font-sans text-muted-foreground/50 italic">
             No people yet
           </p>
-        )}
+        ) : null}
 
         {folders.map(folder => (
           <FolderRow

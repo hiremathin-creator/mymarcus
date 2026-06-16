@@ -134,6 +134,7 @@ function getCategoryAccent(cat: Category) {
 // --- PEOPLE HUB (all persons grid) ---
 function PeopleHubView({
   folders,
+  isLoading,
   allDocs,
   docFolderMap,
   onFolderClick,
@@ -143,6 +144,7 @@ function PeopleHubView({
   onDeleteFolder,
 }: {
   folders: { id: string; name: string }[];
+  isLoading: boolean;
   allDocs: DocItem[];
   docFolderMap: Record<number, string>;
   onFolderClick: (id: string) => void;
@@ -178,6 +180,35 @@ function PeopleHubView({
     toast({ title: "Deleted", description: `"${deletingFolder.name}" has been removed.` });
     setDeletingFolder(null);
   };
+
+  if (isLoading) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="max-w-4xl mx-auto w-full px-4 pb-12"
+      >
+        <div className="flex items-center gap-2 mb-4">
+          <Skeleton className="h-4 w-4 rounded" />
+          <Skeleton className="h-3 w-16 rounded" />
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className="flex flex-col items-start gap-3 p-4 rounded-xl border border-border/40 bg-card/40">
+              <div className="flex items-center justify-between w-full">
+                <Skeleton className="h-8 w-8 rounded-full" />
+              </div>
+              <div className="w-full space-y-1.5">
+                <Skeleton className="h-3.5 w-3/4 rounded" />
+                <Skeleton className="h-2.5 w-1/2 rounded" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </motion.div>
+    );
+  }
 
   if (folders.length === 0) {
     return (
@@ -773,7 +804,7 @@ export default function Home() {
   const { mentorId, isLoading: workspaceLoading } = useWorkspace();
   const { open: openWizard } = useAddPersonWizard();
 
-  const { folders, renameFolder, deleteFolder } = useFolders();
+  const { folders, isLoading: foldersLoading, renameFolder, deleteFolder } = useFolders();
   const { map: docFolderMap, assignToFolder, getDocIdsForFolder, removeFolderAssignments } = useDocumentFolders();
   const { map: categoryMap, saveCategory } = useDocumentCategories();
 
@@ -946,6 +977,7 @@ export default function Home() {
           <PeopleHubView
             key="people-hub"
             folders={folders}
+            isLoading={foldersLoading}
             allDocs={(documents ?? []) as DocItem[]}
             docFolderMap={docFolderMap}
             onFolderClick={(id) => setLocation(`/?view=people&folder=${encodeURIComponent(id)}`)}
