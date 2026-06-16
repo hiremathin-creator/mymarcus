@@ -13,11 +13,16 @@ import {
   ArrowRight, FileText, Youtube, Loader2, Trash2,
   MessageSquare, CalendarDays, CheckCircle2, XCircle,
   Upload, BookOpen, Newspaper, MoreHorizontal,
-  User, Globe, Users, ChevronLeft,
+  User, Globe, Users, ChevronLeft, Pencil,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
@@ -134,6 +139,8 @@ function PeopleHubView({
   onFolderClick,
   onAddContent,
   onAddPerson,
+  onRenameFolder,
+  onDeleteFolder,
 }: {
   folders: { id: string; name: string }[];
   allDocs: DocItem[];
@@ -141,9 +148,36 @@ function PeopleHubView({
   onFolderClick: (id: string) => void;
   onAddContent: () => void;
   onAddPerson: () => void;
+  onRenameFolder: (id: string, newName: string) => void;
+  onDeleteFolder: (id: string) => void;
 }) {
+  const { toast } = useToast();
+  const [renamingFolder, setRenamingFolder] = useState<{ id: string; name: string } | null>(null);
+  const [renameInput, setRenameInput] = useState("");
+  const [deletingFolder, setDeletingFolder] = useState<{ id: string; name: string } | null>(null);
+
   const getCount = (folderId: string) =>
     Object.values(docFolderMap).filter(fid => fid === folderId).length;
+
+  const handleRenameOpen = (folder: { id: string; name: string }) => {
+    setRenamingFolder(folder);
+    setRenameInput(folder.name);
+  };
+
+  const handleRenameConfirm = () => {
+    if (!renamingFolder || !renameInput.trim()) return;
+    onRenameFolder(renamingFolder.id, renameInput.trim());
+    toast({ title: "Renamed", description: `"${renamingFolder.name}" renamed to "${renameInput.trim()}".` });
+    setRenamingFolder(null);
+    setRenameInput("");
+  };
+
+  const handleDeleteConfirm = () => {
+    if (!deletingFolder) return;
+    onDeleteFolder(deletingFolder.id);
+    toast({ title: "Deleted", description: `"${deletingFolder.name}" has been removed.` });
+    setDeletingFolder(null);
+  };
 
   if (folders.length === 0) {
     return (
@@ -202,20 +236,51 @@ function PeopleHubView({
         {folders.map(folder => {
           const count = getCount(folder.id);
           return (
-            <motion.button
+            <motion.div
               key={folder.id}
-              onClick={() => onFolderClick(folder.id)}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              className="flex flex-col items-start gap-3 p-4 rounded-xl border border-border/40 bg-card/40 text-left hover:border-primary/40 hover:bg-card/60 transition-all cursor-pointer"
+              className="group relative flex flex-col items-start gap-3 p-4 rounded-xl border border-border/40 bg-card/40 text-left hover:border-primary/40 hover:bg-card/60 transition-all cursor-pointer"
+              onClick={() => onFolderClick(folder.id)}
             >
               <div className="flex items-center justify-between w-full">
                 <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
                   <User className="h-4 w-4 text-primary/60" />
                 </div>
-                {count > 0 && (
-                  <span className="text-xs font-sans text-muted-foreground">{count}</span>
-                )}
+                <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                  {count > 0 && (
+                    <span className="text-xs font-sans text-muted-foreground group-hover:opacity-0 transition-opacity">
+                      {count}
+                    </span>
+                  )}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground/50 hover:text-foreground hover:bg-accent/60 opacity-0 group-hover:opacity-100 transition-all focus:opacity-100"
+                        aria-label="More options"
+                      >
+                        <MoreHorizontal className="h-3.5 w-3.5" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="font-sans text-sm">
+                      <DropdownMenuItem
+                        className="gap-2 cursor-pointer"
+                        onClick={() => handleRenameOpen(folder)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Rename
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        className="gap-2 cursor-pointer text-destructive focus:text-destructive"
+                        onClick={() => setDeletingFolder(folder)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               </div>
               <div>
                 <p className="font-serif text-sm font-medium text-foreground">{folder.name}</p>
@@ -223,7 +288,7 @@ function PeopleHubView({
                   {count > 0 ? `${count} item${count !== 1 ? "s" : ""}` : "No content yet"}
                 </p>
               </div>
-            </motion.button>
+            </motion.div>
           );
         })}
       </div>
@@ -249,6 +314,57 @@ function PeopleHubView({
           </div>
         </div>
       )}
+
+      {/* Rename dialog */}
+      <Dialog open={renamingFolder !== null} onOpenChange={open => { if (!open) setRenamingFolder(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="font-serif">Rename person</DialogTitle>
+            <DialogDescription className="font-sans text-sm">
+              Enter a new name for this folder.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 pt-1">
+            <Input
+              value={renameInput}
+              onChange={e => setRenameInput(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") handleRenameConfirm(); }}
+              placeholder="Name"
+              className="font-sans"
+              autoFocus
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" className="font-sans" onClick={() => setRenamingFolder(null)}>
+                Cancel
+              </Button>
+              <Button size="sm" className="font-sans" onClick={handleRenameConfirm} disabled={!renameInput.trim()}>
+                Save
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete confirmation dialog */}
+      <AlertDialog open={deletingFolder !== null} onOpenChange={open => { if (!open) setDeletingFolder(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-serif">Delete "{deletingFolder?.name}"?</AlertDialogTitle>
+            <AlertDialogDescription className="font-sans">
+              This will permanently remove the person folder. Any content assigned to them will become unassigned.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="font-sans">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteConfirm}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </motion.div>
   );
 }
@@ -657,8 +773,8 @@ export default function Home() {
   const { mentorId, isLoading: workspaceLoading } = useWorkspace();
   const { open: openWizard } = useAddPersonWizard();
 
-  const { folders } = useFolders();
-  const { map: docFolderMap, assignToFolder, getDocIdsForFolder } = useDocumentFolders();
+  const { folders, renameFolder, deleteFolder } = useFolders();
+  const { map: docFolderMap, assignToFolder, getDocIdsForFolder, removeFolderAssignments } = useDocumentFolders();
   const { map: categoryMap, saveCategory } = useDocumentCategories();
 
   const params = new URLSearchParams(search);
@@ -835,6 +951,8 @@ export default function Home() {
             onFolderClick={(id) => setLocation(`/?view=people&folder=${encodeURIComponent(id)}`)}
             onAddContent={() => setOpenCategory("others")}
             onAddPerson={openWizard}
+            onRenameFolder={(id, newName) => renameFolder(id, newName)}
+            onDeleteFolder={(id) => { deleteFolder(id); removeFolderAssignments(id); }}
           />
         ) : (
           // Default home: onboarding (if empty) or how-it-works + upload boxes + sessions

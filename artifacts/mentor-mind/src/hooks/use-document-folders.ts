@@ -37,5 +37,15 @@ export function useDocumentFolders() {
 
   const getFolderForDoc = (documentId: number): string | undefined => map[documentId];
 
-  return { map, assignToFolder, getDocIdsForFolder, getFolderForDoc };
+  const removeFolderAssignments = (folderId: string) => {
+    setMap(prev => {
+      const next: DocFolderMap = {};
+      Object.entries(prev).forEach(([id, fid]) => {
+        if (fid !== folderId) next[Number(id)] = fid;
+      });
+      return next;
+    });
+  };
+
+  return { map, assignToFolder, getDocIdsForFolder, getFolderForDoc, removeFolderAssignments };
 }
