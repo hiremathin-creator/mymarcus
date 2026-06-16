@@ -118,7 +118,12 @@ function FolderRow({ id, name, isActive, docCount, isMobile, onRename, onDelete,
 
 export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
   const { folders, isLoading: foldersLoading, renameFolder, deleteFolder } = useFolders();
-  const { getDocIdsForFolder } = useDocumentFolders();
+  const { getDocIdsForFolder, removeFolderAssignments } = useDocumentFolders();
+
+  const handleDeleteFolder = async (id: string) => {
+    await removeFolderAssignments(id);
+    deleteFolder(id);
+  };
   const { open: openWizard } = useAddPersonWizard();
   const [, setLocation] = useLocation();
   const search = useSearch();
@@ -207,7 +212,7 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
             docCount={getDocIdsForFolder(folder.id).size}
             isMobile={isMobile}
             onRename={renameFolder}
-            onDelete={deleteFolder}
+            onDelete={handleDeleteFolder}
             onClick={() => handleFolderClick(folder.id)}
           />
         ))}
