@@ -21,8 +21,10 @@ import type {
   Conversation,
   ConversationWithMessages,
   CreateConversationBody,
+  CreateFolderBody,
   CreateMentorBody,
   Document,
+  FolderItem,
   HealthStatus,
   IngestTextBody,
   IngestTwitterBody,
@@ -31,6 +33,7 @@ import type {
   Mentor,
   MentorRecentActivity,
   MentorStats,
+  RenameFolderBody,
   SendMessageBody,
   UpdateMentorBody,
 } from "./api.schemas";
@@ -1572,6 +1575,338 @@ export const useDeleteConversation = <
   TContext
 > => {
   return useMutation(getDeleteConversationMutationOptions(options));
+};
+
+/**
+ * @summary List all people folders for the authenticated user
+ */
+export const getListFoldersUrl = () => {
+  return `/api/folders`;
+};
+
+export const listFolders = async (
+  options?: RequestInit,
+): Promise<FolderItem[]> => {
+  return customFetch<FolderItem[]>(getListFoldersUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListFoldersQueryKey = () => {
+  return [`/api/folders`] as const;
+};
+
+export const getListFoldersQueryOptions = <
+  TData = Awaited<ReturnType<typeof listFolders>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listFolders>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListFoldersQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listFolders>>> = ({
+    signal,
+  }) => listFolders({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listFolders>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListFoldersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listFolders>>
+>;
+export type ListFoldersQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all people folders for the authenticated user
+ */
+
+export function useListFolders<
+  TData = Awaited<ReturnType<typeof listFolders>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listFolders>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListFoldersQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a new people folder
+ */
+export const getCreateFolderUrl = () => {
+  return `/api/folders`;
+};
+
+export const createFolder = async (
+  createFolderBody: CreateFolderBody,
+  options?: RequestInit,
+): Promise<FolderItem> => {
+  return customFetch<FolderItem>(getCreateFolderUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createFolderBody),
+  });
+};
+
+export const getCreateFolderMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createFolder>>,
+    TError,
+    { data: BodyType<CreateFolderBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createFolder>>,
+  TError,
+  { data: BodyType<CreateFolderBody> },
+  TContext
+> => {
+  const mutationKey = ["createFolder"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createFolder>>,
+    { data: BodyType<CreateFolderBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createFolder(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateFolderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createFolder>>
+>;
+export type CreateFolderMutationBody = BodyType<CreateFolderBody>;
+export type CreateFolderMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create a new people folder
+ */
+export const useCreateFolder = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createFolder>>,
+    TError,
+    { data: BodyType<CreateFolderBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createFolder>>,
+  TError,
+  { data: BodyType<CreateFolderBody> },
+  TContext
+> => {
+  return useMutation(getCreateFolderMutationOptions(options));
+};
+
+/**
+ * @summary Rename a folder
+ */
+export const getRenameFolderUrl = (id: number) => {
+  return `/api/folders/${id}`;
+};
+
+export const renameFolder = async (
+  id: number,
+  renameFolderBody: RenameFolderBody,
+  options?: RequestInit,
+): Promise<FolderItem> => {
+  return customFetch<FolderItem>(getRenameFolderUrl(id), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(renameFolderBody),
+  });
+};
+
+export const getRenameFolderMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof renameFolder>>,
+    TError,
+    { id: number; data: BodyType<RenameFolderBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof renameFolder>>,
+  TError,
+  { id: number; data: BodyType<RenameFolderBody> },
+  TContext
+> => {
+  const mutationKey = ["renameFolder"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof renameFolder>>,
+    { id: number; data: BodyType<RenameFolderBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return renameFolder(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RenameFolderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof renameFolder>>
+>;
+export type RenameFolderMutationBody = BodyType<RenameFolderBody>;
+export type RenameFolderMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Rename a folder
+ */
+export const useRenameFolder = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof renameFolder>>,
+    TError,
+    { id: number; data: BodyType<RenameFolderBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof renameFolder>>,
+  TError,
+  { id: number; data: BodyType<RenameFolderBody> },
+  TContext
+> => {
+  return useMutation(getRenameFolderMutationOptions(options));
+};
+
+/**
+ * @summary Delete a people folder
+ */
+export const getDeleteFolderUrl = (id: number) => {
+  return `/api/folders/${id}`;
+};
+
+export const deleteFolder = async (
+  id: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteFolderUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteFolderMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteFolder>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteFolder>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteFolder"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteFolder>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteFolder(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteFolderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteFolder>>
+>;
+
+export type DeleteFolderMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Delete a people folder
+ */
+export const useDeleteFolder = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteFolder>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteFolder>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteFolderMutationOptions(options));
 };
 
 /**

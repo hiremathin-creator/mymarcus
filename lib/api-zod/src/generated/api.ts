@@ -305,6 +305,49 @@ export const DeleteConversationParams = zod.object({
 });
 
 /**
+ * @summary List all people folders for the authenticated user
+ */
+export const ListFoldersResponseItem = zod.object({
+  id: zod.number(),
+  userId: zod.string(),
+  name: zod.string(),
+  createdAt: zod.coerce.date(),
+});
+export const ListFoldersResponse = zod.array(ListFoldersResponseItem);
+
+/**
+ * @summary Create a new people folder
+ */
+export const CreateFolderBody = zod.object({
+  name: zod.string(),
+});
+
+/**
+ * @summary Rename a folder
+ */
+export const RenameFolderParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const RenameFolderBody = zod.object({
+  name: zod.string(),
+});
+
+export const RenameFolderResponse = zod.object({
+  id: zod.number(),
+  userId: zod.string(),
+  name: zod.string(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Delete a people folder
+ */
+export const DeleteFolderParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
  * Streams the AI response as SSE. Each event is data: {"content": "..."}.
 Final event is data: {"done": true}.
 Uses RAG to retrieve relevant passages from the mentor's knowledge base.

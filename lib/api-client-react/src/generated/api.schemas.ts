@@ -161,3 +161,18 @@ export interface ConversationWithMessages {
 export interface SendMessageBody {
   content: string;
 }
+
+export interface FolderItem {
+  id: number;
+  userId: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface CreateFolderBody {
+  name: string;
+}
+
+export interface RenameFolderBody {
+  name: string;
+}

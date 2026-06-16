@@ -15,6 +15,8 @@ tags:
     description: Knowledge base document ingestion
   - name: conversations
     description: Mentor chat conversations
+  - name: folders
+    description: People folders
 paths:
   /healthz:
     get:
@@ -460,6 +462,88 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
 
+  /folders:
+    get:
+      operationId: listFolders
+      tags: [folders]
+      summary: List all people folders for the authenticated user
+      responses:
+        "200":
+          description: List of folders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FolderItem"
+    post:
+      operationId: createFolder
+      tags: [folders]
+      summary: Create a new people folder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFolderBody"
+      responses:
+        "201":
+          description: Created folder
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FolderItem"
+
+  /folders/{id}:
+    patch:
+      operationId: renameFolder
+      tags: [folders]
+      summary: Rename a folder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RenameFolderBody"
+      responses:
+        "200":
+          description: Updated folder
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FolderItem"
+        "404":
+          description: Folder not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: deleteFolder
+      tags: [folders]
+      summary: Delete a people folder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Folder not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
   /conversations/{id}/messages:
     post:
       operationId: sendMessage
@@ -799,3 +883,37 @@ components:
           type: string
       required:
         - content
+
+    FolderItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: string
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - name
+        - createdAt
+
+    CreateFolderBody:
+      type: object
+      properties:
+        name:
+          type: string
+      required:
+        - name
+
+    RenameFolderBody:
+      type: object
+      properties:
+        name:
+          type: string
+      required:
+        - name

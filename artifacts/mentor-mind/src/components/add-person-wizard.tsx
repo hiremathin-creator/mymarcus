@@ -141,11 +141,11 @@ export function AddPersonWizard() {
     }
   };
 
-  const handleStep1Submit = (e: React.FormEvent) => {
+  const handleStep1Submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const id = addFolder(trimmed);
+    const id = await addFolder(trimmed);
     setCreatedFolderId(id);
     setStep(2);
   };
