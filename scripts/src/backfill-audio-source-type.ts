@@ -1,10 +1,11 @@
 /**
- * One-time backfill: migrate legacy audio recordings to sourceType="audio".
+ * One-time backfill: migrate legacy audio recordings to sourceType="audio"
+ * and ensure the isAudioRecording flag is set on all audio docs.
  *
+ * Pass 1 — legacy text docs
  * Before the audio ingest route was added, voice memo recordings were stored
- * with sourceType="text". This script finds those documents using two
- * heuristics and flips them to sourceType="audio" + isAudioRecording=true so
- * they render as AudioDocCard and the re-process button becomes available.
+ * with sourceType="text". This pass finds those documents using two heuristics
+ * and flips them to sourceType="audio" + isAudioRecording=true.
  *
  * Heuristics (OR-joined):
  *   1. sourceType="text", sourceUrl IS NULL, title LIKE 'Recording %'
@@ -12,19 +13,26 @@
  *   2. sourceType="text", sourceUrl IS NULL, isAudioRecording=true
  *      → explicitly flagged by the old route but sourceType was never updated
  *
- * Safe to re-run: already-migrated rows (sourceType="audio") are skipped.
+ * Pass 2 — sourceType="audio" docs with isAudioRecording=false
+ * After MIME-type detection was added (Task #50), new uploads correctly set
+ * both fields. However, documents uploaded before that change may have
+ * sourceType="audio" but isAudioRecording=false if they were saved by an
+ * older version of the route that only set sourceType.
+ *
+ * Safe to re-run: already-correct rows are skipped by each WHERE clause.
  *
  * Usage:
  *   pnpm --filter @workspace/scripts run backfill-audio-source-type
  */
 
 import { db, documentsTable } from "@workspace/db";
-import { eq, and, isNull, or, like } from "drizzle-orm";
+import { eq, and, isNull, or, like, ne } from "drizzle-orm";
 
 async function main() {
-  console.log("Scanning for legacy audio recordings…");
+  // ── Pass 1: legacy text docs ──────────────────────────────────────────────
+  console.log("Pass 1: scanning for legacy sourceType='text' audio recordings…");
 
-  const candidates = await db
+  const textCandidates = await db
     .select({
       id: documentsTable.id,
       title: documentsTable.title,
@@ -43,28 +51,57 @@ async function main() {
       ),
     );
 
-  if (candidates.length === 0) {
-    console.log("No legacy audio recordings found — nothing to migrate.");
-    process.exit(0);
+  if (textCandidates.length === 0) {
+    console.log("  No legacy text audio recordings found.");
+  } else {
+    console.log(`  Found ${textCandidates.length} document(s) to migrate:`);
+    for (const doc of textCandidates) {
+      console.log(`    [${doc.id}] "${doc.title}" (isAudioRecording=${doc.isAudioRecording})`);
+    }
+    for (const doc of textCandidates) {
+      await db
+        .update(documentsTable)
+        .set({ sourceType: "audio", isAudioRecording: true })
+        .where(eq(documentsTable.id, doc.id));
+    }
+    console.log(`  Migrated ${textCandidates.length} document(s) to sourceType="audio".`);
   }
 
-  console.log(`Found ${candidates.length} document(s) to migrate:`);
-  for (const doc of candidates) {
-    console.log(`  [${doc.id}] "${doc.title}" (isAudioRecording=${doc.isAudioRecording})`);
+  // ── Pass 2: sourceType="audio" with isAudioRecording=false ───────────────
+  console.log("Pass 2: scanning for sourceType='audio' docs with isAudioRecording=false…");
+
+  const audioFlagCandidates = await db
+    .select({
+      id: documentsTable.id,
+      title: documentsTable.title,
+      isAudioRecording: documentsTable.isAudioRecording,
+    })
+    .from(documentsTable)
+    .where(
+      and(
+        eq(documentsTable.sourceType, "audio"),
+        ne(documentsTable.isAudioRecording, true),
+      ),
+    );
+
+  if (audioFlagCandidates.length === 0) {
+    console.log("  No sourceType='audio' docs with missing flag found.");
+  } else {
+    console.log(`  Found ${audioFlagCandidates.length} document(s) to fix:`);
+    for (const doc of audioFlagCandidates) {
+      console.log(`    [${doc.id}] "${doc.title}" (isAudioRecording=${doc.isAudioRecording})`);
+    }
+    for (const doc of audioFlagCandidates) {
+      await db
+        .update(documentsTable)
+        .set({ isAudioRecording: true })
+        .where(eq(documentsTable.id, doc.id));
+    }
+    console.log(`  Fixed ${audioFlagCandidates.length} document(s).`);
   }
 
-  const ids = candidates.map((d) => d.id);
-
-  let updated = 0;
-  for (const id of ids) {
-    await db
-      .update(documentsTable)
-      .set({ sourceType: "audio", isAudioRecording: true })
-      .where(eq(documentsTable.id, id));
-    updated++;
-  }
-
-  console.log(`\nMigration complete. Updated ${updated} document(s) to sourceType="audio".`);
+  const total = textCandidates.length + audioFlagCandidates.length;
+  console.log(`\nBackfill complete. ${total} document(s) updated in total.`);
 }
 
 main().catch((err) => {
