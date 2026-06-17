@@ -2,3 +2,4 @@
 - [Clerk auth integration](clerk-auth-integration.md) — key quirks: clerkClient is an instance (not factory), AuthedRequest type, broken pnpm symlinks after restart.
 - [TanStack Query + Clerk auth pattern](tanstack-clerk-gate.md) — don't gate with enabled:isSignedIn; fire unconditionally + exponential retryDelay + ClerkQueryClientCacheInvalidator refetches errored queries on token refresh.
 - [Post-merge package installs](post-merge-packages.md) — task-agent merges adding new packages to package.json do NOT auto-install; always run pnpm install after merge before restarting workflows.
+- [App routing base path](app-routing.md) — Home is at /app, not /. All people-view navigation must use /app?view=people, not /?view=people (/ is HomeRedirect which strips query params on redirect).

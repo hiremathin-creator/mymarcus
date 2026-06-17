@@ -137,12 +137,12 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
   };
 
   const handleFolderClick = (id: string) => {
-    setLocation(`/?view=people&folder=${encodeURIComponent(id)}`);
+    setLocation(`/app?view=people&folder=${encodeURIComponent(id)}`);
     if (isMobile) onClose();
   };
 
   const handlePeopleClick = () => {
-    setLocation("/?view=people");
+    setLocation("/app?view=people");
     if (isMobile) onClose();
   };
 

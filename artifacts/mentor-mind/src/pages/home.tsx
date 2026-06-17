@@ -1042,10 +1042,10 @@ export default function Home() {
             folderId={activeFolderId!}
             folderName={activeFolder?.name ?? activeFolderId ?? ""}
             initialCat={activeCat}
-            onBack={() => setLocation("/?view=people")}
+            onBack={() => setLocation("/app?view=people")}
             onAddContent={(cat) => setOpenCategory(cat)}
             onCatChange={(cat) =>
-              setLocation(`/?view=people&folder=${encodeURIComponent(activeFolderId!)}&cat=${cat}`)
+              setLocation(`/app?view=people&folder=${encodeURIComponent(activeFolderId!)}&cat=${cat}`)
             }
           />
         ) : inPeopleView ? (
@@ -1056,7 +1056,7 @@ export default function Home() {
             isLoading={foldersLoading}
             allDocs={(documents ?? []) as DocItem[]}
             docFolderMap={docFolderMap}
-            onFolderClick={(id) => setLocation(`/?view=people&folder=${encodeURIComponent(id)}`)}
+            onFolderClick={(id) => setLocation(`/app?view=people&folder=${encodeURIComponent(id)}`)}
             onAddContent={() => setOpenCategory("others")}
             onAddPerson={openWizard}
             onRenameFolder={(id, newName) => renameFolder(id, newName)}
