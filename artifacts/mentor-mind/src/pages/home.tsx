@@ -492,6 +492,7 @@ function PeopleHubView({
 function PersonDetailView({
   folderId,
   folderName,
+  folderNameLoading = false,
   initialCat,
   onBack,
   onAddContent,
@@ -499,6 +500,7 @@ function PersonDetailView({
 }: {
   folderId: string;
   folderName: string;
+  folderNameLoading?: boolean;
   initialCat: Category | null;
   onBack: () => void;
   onAddContent: (cat: Category) => void;
@@ -511,7 +513,7 @@ function PersonDetailView({
     query: { queryKey: getListDocumentsQueryKey(mentorId ?? 0), enabled: !!mentorId },
   });
 
-  const isLoading = foldersLoading || categoriesLoading || docsLoading;
+  const isLoading = foldersLoading || categoriesLoading || docsLoading || folderNameLoading;
   const folderDocIds = getDocIdsForFolder(folderId);
   const folderDocs = (documents ?? []).filter(d => folderDocIds.has(d.id)) as DocItem[];
 
@@ -1229,7 +1231,8 @@ export default function Home() {
           <PersonDetailView
             key={`person-${activeFolderId}`}
             folderId={activeFolderId!}
-            folderName={activeFolder?.name ?? activeFolderId ?? ""}
+            folderName={activeFolder?.name ?? ""}
+            folderNameLoading={foldersLoading && !activeFolder}
             initialCat={activeCat}
             onBack={() => setLocation("/app?view=people")}
             onAddContent={(cat) => setOpenCategory(cat)}
