@@ -15,7 +15,15 @@ import Conversation from "@/pages/conversation";
 import NotFound from "@/pages/not-found";
 import Landing from "@/pages/landing";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Exponential backoff gives Clerk's silent token refresh (1-3s) time to complete
+      // before retrying a 401. Default is 3 retries; keep that.
+      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 10000),
+    },
+  },
+});
 
 const clerkPubKey = publishableKeyFromHost(
   window.location.hostname,
@@ -143,7 +151,14 @@ function ClerkQueryClientCacheInvalidator() {
     const unsubscribe = addListener(({ user }) => {
       const userId = user?.id ?? null;
       if (prevUserIdRef.current !== undefined && prevUserIdRef.current !== userId) {
+        // User signed in or out — clear everything
         qc.clear();
+      } else if (userId) {
+        // Auth event fired while user is still signed in (e.g. silent token refresh).
+        // Retry any queries that failed with a 401 so they pick up the fresh token.
+        void qc.refetchQueries({
+          predicate: (query) => query.state.status === "error",
+        });
       }
       prevUserIdRef.current = userId;
     });
