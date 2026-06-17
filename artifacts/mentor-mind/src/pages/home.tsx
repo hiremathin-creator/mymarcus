@@ -526,7 +526,8 @@ function PersonDetailView({
   onAddContent: (cat: Category) => void;
   onCatChange: (cat: Category) => void;
 }) {
-  const { getDocIdsForFolder, isLoading: foldersLoading } = useDocumentFolders();
+  const { getDocIdsForFolder, map: docFolderMap, isLoading: foldersLoading } = useDocumentFolders();
+  const { folders } = useFolders();
   const { map: categoryMap, isLoading: categoriesLoading } = useDocumentCategories();
   const { mentorId } = useWorkspace();
   const { data: documents, isLoading: docsLoading } = useListDocuments(mentorId ?? 0, {
@@ -536,6 +537,15 @@ function PersonDetailView({
   const isLoading = foldersLoading || categoriesLoading || docsLoading || folderNameLoading;
   const folderDocIds = getDocIdsForFolder(folderId);
   const folderDocs = (documents ?? []).filter(d => folderDocIds.has(d.id)) as DocItem[];
+
+  // Compute which other people a document is also assigned to (excluding current person)
+  const getAlsoIn = (docId: number): { id: string; name: string }[] => {
+    const folderIds = docFolderMap[docId] ?? [];
+    return folderIds
+      .filter(fid => fid !== folderId)
+      .map(fid => folders.find(f => f.id === fid))
+      .filter((f): f is { id: string; name: string } => f != null);
+  };
 
   // Infer category from stored value first, then fall back to sourceType
   const effectiveCat = (doc: DocItem): Category => {
@@ -674,11 +684,11 @@ function PersonDetailView({
                 <div className="space-y-2">
                   {catDocs.map(doc =>
                     cat.id === "youtube" ? (
-                      <YoutubeDocCard key={doc.id} doc={doc} />
+                      <YoutubeDocCard key={doc.id} doc={doc} alsoIn={getAlsoIn(doc.id)} />
                     ) : cat.id === "twitter" ? (
-                      <TwitterDocExpanded key={doc.id} doc={doc} onDeleted={() => {}} />
+                      <TwitterDocExpanded key={doc.id} doc={doc} onDeleted={() => {}} alsoIn={getAlsoIn(doc.id)} />
                     ) : doc.isAudioRecording ? (
-                      <AudioDocCard key={doc.id} doc={doc} />
+                      <AudioDocCard key={doc.id} doc={doc} alsoIn={getAlsoIn(doc.id)} />
                     ) : (
                       <div
                         key={doc.id}
@@ -697,6 +707,7 @@ function PersonDetailView({
                               {doc.url}
                             </a>
                           )}
+                          <AlsoInBadges alsoIn={getAlsoIn(doc.id)} />
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           {getStatusIcon(doc.status)}
@@ -723,8 +734,31 @@ function PersonDetailView({
   );
 }
 
+// --- ALSO-IN BADGES (shown on doc cards inside a person view when doc is shared) ---
+function AlsoInBadges({ alsoIn }: { alsoIn: { id: string; name: string }[] }) {
+  const [, setLocation] = useLocation();
+  if (alsoIn.length === 0) return null;
+  return (
+    <div className="flex items-center gap-1 flex-wrap mt-1">
+      <span className="text-[10px] font-sans text-muted-foreground/50">also in:</span>
+      {alsoIn.map(f => (
+        <button
+          key={f.id}
+          onClick={(e) => {
+            e.stopPropagation();
+            setLocation(`/app?view=people&folder=${encodeURIComponent(f.id)}`);
+          }}
+          className="text-[10px] font-sans text-primary/70 hover:text-primary bg-primary/8 hover:bg-primary/15 px-1.5 py-0.5 rounded-full border border-primary/15 hover:border-primary/30 transition-colors"
+        >
+          {f.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // --- TWITTER DOC EXPANDED VIEW ---
-function TwitterDocExpanded({ doc, onDeleted }: { doc: DocItem; onDeleted: () => void }) {
+function TwitterDocExpanded({ doc, onDeleted, alsoIn = [] }: { doc: DocItem; onDeleted: () => void; alsoIn?: { id: string; name: string }[] }) {
   const queryClient = useQueryClient();
   const deleteDoc = useDeleteDocument();
   const { mentorId } = useWorkspace();
@@ -784,6 +818,7 @@ function TwitterDocExpanded({ doc, onDeleted }: { doc: DocItem; onDeleted: () =>
           {doc.status === "failed" && (
             <p className="text-[11px] font-sans text-destructive">Failed to index</p>
           )}
+          <AlsoInBadges alsoIn={alsoIn} />
         </div>
         {confirmDelete ? (
           <div className="flex items-center gap-2 shrink-0">
@@ -856,7 +891,7 @@ function TwitterDocExpanded({ doc, onDeleted }: { doc: DocItem; onDeleted: () =>
 }
 
 // --- YOUTUBE DOC CARD ---
-function YoutubeDocCard({ doc }: { doc: DocItem }) {
+function YoutubeDocCard({ doc, alsoIn = [] }: { doc: DocItem; alsoIn?: { id: string; name: string }[] }) {
   const queryClient = useQueryClient();
   const { mentorId } = useWorkspace();
   const [downloading, setDownloading] = useState(false);
@@ -979,6 +1014,7 @@ ${paragraphs}
             {doc.status === "processing" && <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>}
             {doc.status === "failed" && <span className="text-[10px] font-sans text-destructive">Failed to index</span>}
           </div>
+          <AlsoInBadges alsoIn={alsoIn} />
         </div>
       </div>
 
@@ -1036,7 +1072,7 @@ ${paragraphs}
 }
 
 // --- AUDIO DOC CARD ---
-function AudioDocCard({ doc }: { doc: DocItem }) {
+function AudioDocCard({ doc, alsoIn = [] }: { doc: DocItem; alsoIn?: { id: string; name: string }[] }) {
   const queryClient = useQueryClient();
   const { mentorId } = useWorkspace();
   const [reprocessing, setReprocessing] = useState(false);
@@ -1078,6 +1114,7 @@ function AudioDocCard({ doc }: { doc: DocItem }) {
             {doc.status === "processing" && <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>}
             {doc.status === "failed" && <span className="text-[10px] font-sans text-destructive">Failed to index</span>}
           </div>
+          <AlsoInBadges alsoIn={alsoIn} />
         </div>
         {doc.status === "ready" && (
           <button
