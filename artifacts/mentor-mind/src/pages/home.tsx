@@ -7,6 +7,7 @@ import {
   useDeleteDocument,
   getListDocumentsQueryKey,
   getListConversationsQueryKey,
+  getListFolderAssignmentsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -737,6 +738,7 @@ function TwitterDocExpanded({ doc, onDeleted }: { doc: DocItem; onDeleted: () =>
     deleteDoc.mutate({ id: doc.id }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+        queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
         onDeleted();
       },
     });
