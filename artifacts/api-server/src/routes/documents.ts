@@ -187,7 +187,31 @@ router.post("/mentors/:id/ingest/youtube", requireAuth, async (req, res): Promis
   (async () => {
     try {
       const { content } = await scrapeYoutube(parsed.data.url);
-      await processAndChunkDocument(doc.id, doc.mentorId, content);
+
+      const { openai } = await import("@workspace/integrations-openai-ai-server");
+      const diarization = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are a conversation transcript formatter. Given a raw transcript, identify distinct speakers by analyzing turn-taking, topic shifts, and speech patterns. Format the output as:
+
+Speaker 1: [their words]
+Speaker 2: [their words]
+Speaker 1: [their words]
+...
+
+If there is only one speaker, format as:
+Speaker 1: [their words]
+
+Preserve the complete transcript content. Return only the formatted transcript, no other commentary.`,
+          },
+          { role: "user", content },
+        ],
+      });
+      const diarized = diarization.choices[0]?.message?.content?.trim() ?? content;
+
+      await processAndChunkDocument(doc.id, doc.mentorId, `${title}\n\n${diarized}`);
     } catch (err) {
       logger.error({ err, documentId: doc.id }, "Failed to process YouTube transcript");
       await db
