@@ -455,9 +455,7 @@ router.post("/documents/:id/reprocess-audio", requireAuth, async (req, res): Pro
   const mentor = await getMentorForUser(doc.mentorId, userId);
   if (!mentor) { res.status(403).json({ error: "Forbidden" }); return; }
 
-  // Accept new "audio" docs AND legacy recordings stored as sourceType="text" with no URL
-  const isAudioDoc = doc.sourceType === "audio" || (doc.sourceType === "text" && !doc.sourceUrl);
-  if (!isAudioDoc) {
+  if (doc.sourceType !== "audio") {
     res.status(400).json({ error: "Document is not an audio recording" }); return;
   }
 
@@ -467,19 +465,17 @@ router.post("/documents/:id/reprocess-audio", requireAuth, async (req, res): Pro
 
   (async () => {
     try {
-      // Retrieve stored chunk text to use as the transcription input for re-diarization
-      const chunks = await db
+      // Step 1: read old chunks first — they remain untouched until new ones are ready
+      const oldChunks = await db
         .select({ content: documentChunksTable.content, chunkIndex: documentChunksTable.chunkIndex })
         .from(documentChunksTable)
         .where(eq(documentChunksTable.documentId, id))
         .orderBy(documentChunksTable.chunkIndex);
 
-      const storedText = chunks.map(c => c.content).join("\n\n");
+      const storedText = oldChunks.map(c => c.content).join("\n\n");
       if (!storedText.trim()) throw new Error("No stored content to re-diarize");
 
-      // Delete existing chunks before re-storing
-      await db.delete(documentChunksTable).where(eq(documentChunksTable.documentId, id));
-
+      // Step 2: run diarization — slow external call, old chunks still safe in DB
       const { openai } = await import("@workspace/integrations-openai-ai-server");
       const diarization = await openai.chat.completions.create({
         model: "gpt-5-mini",
@@ -506,7 +502,30 @@ Preserve the complete transcript content. Return only the formatted transcript, 
       });
 
       const reDiarized = diarization.choices[0]?.message?.content?.trim() ?? storedText;
-      await processAndChunkDocument(id, doc.mentorId, `${doc.title}\n\n${reDiarized}`);
+      const newContent = `${doc.title}\n\n${reDiarized}`;
+
+      // Step 3: pre-compute new chunks while old ones are still in DB
+      const { chunkText } = await import("../lib/chunker.js");
+      const newChunkTexts = chunkText(newContent);
+      if (newChunkTexts.length === 0) throw new Error("Re-diarized content produced no chunks");
+
+      // Step 4: atomic swap — delete old + insert new in one transaction
+      // If this fails, old chunks are rolled back and remain intact
+      await db.transaction(async (tx) => {
+        await tx.delete(documentChunksTable).where(eq(documentChunksTable.documentId, id));
+        await tx.insert(documentChunksTable).values(
+          newChunkTexts.map((content, idx) => ({
+            documentId: id,
+            mentorId: doc.mentorId,
+            content,
+            chunkIndex: idx,
+          }))
+        );
+        await tx
+          .update(documentsTable)
+          .set({ status: "ready", chunkCount: newChunkTexts.length })
+          .where(eq(documentsTable.id, id));
+      });
     } catch (err) {
       logger.error({ err, documentId: id }, "Failed to reprocess audio transcript");
       await db.update(documentsTable).set({ status: "failed", errorMessage: String(err) }).where(eq(documentsTable.id, id));
