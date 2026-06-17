@@ -455,7 +455,9 @@ router.post("/documents/:id/reprocess-audio", requireAuth, async (req, res): Pro
   const mentor = await getMentorForUser(doc.mentorId, userId);
   if (!mentor) { res.status(403).json({ error: "Forbidden" }); return; }
 
-  if (doc.sourceType !== "audio") {
+  // Accept new "audio" docs AND legacy recordings stored as sourceType="text" with no URL
+  const isAudioDoc = doc.sourceType === "audio" || (doc.sourceType === "text" && !doc.sourceUrl);
+  if (!isAudioDoc) {
     res.status(400).json({ error: "Document is not an audio recording" }); return;
   }
 

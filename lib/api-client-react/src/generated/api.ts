@@ -36,6 +36,7 @@ import type {
   MentorRecentActivity,
   MentorStats,
   RenameFolderBody,
+  ReprocessAudioDocument202,
   SendMessageBody,
   UpdateMentorBody,
 } from "./api.schemas";
@@ -1148,6 +1149,93 @@ export const useIngestTwitter = <
   TContext
 > => {
   return useMutation(getIngestTwitterMutationOptions(options));
+};
+
+/**
+ * @summary Re-diarize an audio recording transcript with real speaker names
+ */
+export const getReprocessAudioDocumentUrl = (id: number) => {
+  return `/api/documents/${id}/reprocess-audio`;
+};
+
+export const reprocessAudioDocument = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ReprocessAudioDocument202> => {
+  return customFetch<ReprocessAudioDocument202>(
+    getReprocessAudioDocumentUrl(id),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getReprocessAudioDocumentMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reprocessAudioDocument>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof reprocessAudioDocument>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["reprocessAudioDocument"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof reprocessAudioDocument>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return reprocessAudioDocument(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReprocessAudioDocumentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof reprocessAudioDocument>>
+>;
+
+export type ReprocessAudioDocumentMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Re-diarize an audio recording transcript with real speaker names
+ */
+export const useReprocessAudioDocument = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reprocessAudioDocument>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof reprocessAudioDocument>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getReprocessAudioDocumentMutationOptions(options));
 };
 
 /**

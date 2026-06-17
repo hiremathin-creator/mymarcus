@@ -199,3 +199,7 @@ export interface CreateFolderBody {
 export interface RenameFolderBody {
   name: string;
 }
+
+export type ReprocessAudioDocument202 = {
+  status: string;
+};

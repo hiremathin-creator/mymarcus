@@ -349,6 +349,41 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
 
+  /documents/{id}/reprocess-audio:
+    post:
+      operationId: reprocessAudioDocument
+      tags: [documents]
+      summary: Re-diarize an audio recording transcript with real speaker names
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "202":
+          description: Re-processing started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                required: [status]
+        "400":
+          description: Not an audio document
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Document not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
   /documents/{id}:
     delete:
       operationId: deleteDocument

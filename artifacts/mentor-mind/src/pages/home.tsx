@@ -657,7 +657,7 @@ function PersonDetailView({
                       <YoutubeDocCard key={doc.id} doc={doc} />
                     ) : cat.id === "twitter" ? (
                       <TwitterDocExpanded key={doc.id} doc={doc} onDeleted={() => {}} />
-                    ) : doc.sourceType === "audio" ? (
+                    ) : (doc.sourceType === "audio" || (doc.sourceType === "text" && !doc.url)) ? (
                       <AudioDocCard key={doc.id} doc={doc} />
                     ) : (
                       <div

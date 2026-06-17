@@ -222,6 +222,13 @@ export const IngestTwitterBody = zod.object({
 });
 
 /**
+ * @summary Re-diarize an audio recording transcript with real speaker names
+ */
+export const ReprocessAudioDocumentParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
  * @summary Delete a document
  */
 export const DeleteDocumentParams = zod.object({
