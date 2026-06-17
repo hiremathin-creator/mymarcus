@@ -379,6 +379,9 @@ router.post("/mentors/:id/ingest/audio", requireAuth, upload.single("audio"), as
   const file = req.file;
   if (!file) { res.status(400).json({ error: "No audio file uploaded" }); return; }
 
+  const isAudio = file.mimetype.startsWith("audio/");
+  if (!isAudio) { res.status(400).json({ error: "Uploaded file is not an audio recording" }); return; }
+
   const mentor = await getMentorForUser(mentorId, userId);
   if (!mentor) { res.status(404).json({ error: "Mentor not found" }); return; }
 
