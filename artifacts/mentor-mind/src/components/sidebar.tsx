@@ -7,6 +7,16 @@ import { cn } from "@/lib/utils";
 import { useFolders } from "@/hooks/use-folders";
 import { useDocumentFolders } from "@/hooks/use-document-folders";
 import { useAddPersonWizard } from "@/contexts/add-person-wizard-context";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -119,11 +129,20 @@ function FolderRow({ id, name, isActive, docCount, isMobile, onRename, onDelete,
 export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
   const { folders, isLoading: foldersLoading, renameFolder, deleteFolder } = useFolders();
   const { getDocIdsForFolder, removeFolderAssignments } = useDocumentFolders();
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
-  const handleDeleteFolder = async (id: string) => {
-    await removeFolderAssignments(id);
-    deleteFolder(id);
+  const handleDeleteFolder = (id: string) => {
+    const folder = folders.find(f => f.id === id);
+    if (folder) setPendingDelete({ id: folder.id, name: folder.name });
   };
+
+  const handleDeleteConfirm = async () => {
+    if (!pendingDelete) return;
+    await removeFolderAssignments(pendingDelete.id);
+    deleteFolder(pendingDelete.id);
+    setPendingDelete(null);
+  };
+
   const { open: openWizard } = useAddPersonWizard();
   const [, setLocation] = useLocation();
   const search = useSearch();
@@ -148,6 +167,26 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
 
   const sidebarContent = (
     <>
+      <AlertDialog open={pendingDelete !== null} onOpenChange={open => { if (!open) setPendingDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-serif">Delete "{pendingDelete?.name}"?</AlertDialogTitle>
+            <AlertDialogDescription className="font-sans">
+              This will remove the person and clear all their document assignments. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="font-sans">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteConfirm}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <div className="flex items-center justify-between px-3 h-10 border-b border-border/30 shrink-0">
         <span className="text-[10px] font-sans font-semibold uppercase tracking-widest text-muted-foreground">
           Library
