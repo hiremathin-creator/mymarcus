@@ -186,7 +186,13 @@ router.post("/mentors/:id/ingest/youtube", requireAuth, async (req, res): Promis
 
   (async () => {
     try {
-      const { content } = await scrapeYoutube(parsed.data.url);
+      const { content, title: realTitle } = await scrapeYoutube(parsed.data.url);
+
+      // Backfill the document with the real YouTube video title
+      await db
+        .update(documentsTable)
+        .set({ title: realTitle.slice(0, 120) })
+        .where(eq(documentsTable.id, doc.id));
 
       const { openai } = await import("@workspace/integrations-openai-ai-server");
       const diarization = await openai.chat.completions.create({

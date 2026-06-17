@@ -223,6 +223,21 @@ export async function scrapeYoutube(url: string): Promise<{ title: string; conte
   }
 
   const videoId = videoIdMatch[1];
+
+  // Fetch the real video title via YouTube's public oEmbed endpoint (no API key required)
+  let title = "YouTube Video";
+  try {
+    const oembedRes = await fetch(
+      `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`,
+    );
+    if (oembedRes.ok) {
+      const oembed = await oembedRes.json() as { title?: string };
+      if (oembed.title) title = oembed.title;
+    }
+  } catch {
+    // non-fatal — fall back to generic title
+  }
+
   const transcriptItems = await YoutubeTranscript.fetchTranscript(videoId);
 
   if (!transcriptItems || transcriptItems.length === 0) {
@@ -230,8 +245,5 @@ export async function scrapeYoutube(url: string): Promise<{ title: string; conte
   }
 
   const content = transcriptItems.map((item) => item.text).join(" ");
-  return {
-    title: `YouTube: ${url}`,
-    content,
-  };
+  return { title, content };
 }

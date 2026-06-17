@@ -14,6 +14,7 @@ import {
   MessageSquare, CalendarDays, CheckCircle2, XCircle,
   Upload, BookOpen, Newspaper, MoreHorizontal,
   User, Globe, Users, ChevronLeft, Pencil, GripVertical, Download,
+  ChevronDown, ChevronUp,
 } from "lucide-react";
 import {
   DndContext,
@@ -899,57 +900,59 @@ ${paragraphs}
   };
 
   return (
-    <div className="rounded-lg border border-border/30 bg-card/40 overflow-hidden">
-      {/* Header row */}
-      <div className="flex items-center gap-3 px-4 py-3 hover:bg-card/60 transition-colors">
-        <Youtube className="h-5 w-5 text-red-400 shrink-0" />
+    <div className="rounded-xl border border-border/40 bg-card/50 overflow-hidden shadow-sm">
+      {/* Title tile */}
+      <div className="flex items-start gap-3 px-4 pt-4 pb-3">
+        <div className="shrink-0 mt-0.5 h-8 w-8 rounded-lg bg-red-500/10 flex items-center justify-center">
+          <Youtube className="h-4 w-4 text-red-500" />
+        </div>
         <div className="flex-1 min-w-0">
           {doc.url ? (
             <a
               href={doc.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm font-sans text-foreground/90 hover:text-primary hover:underline truncate block"
+              className="text-sm font-semibold font-sans text-foreground hover:text-primary hover:underline line-clamp-2 leading-snug"
             >
               {doc.title}
             </a>
           ) : (
-            <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
+            <p className="text-sm font-semibold font-sans text-foreground line-clamp-2 leading-snug">{doc.title}</p>
           )}
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {getStatusIcon(doc.status)}
-          {doc.status === "ready" && (
-            <>
-              <button
-                onClick={handleToggle}
-                className="text-[11px] font-sans text-muted-foreground hover:text-foreground px-2 py-1 rounded-md hover:bg-muted/30 transition-colors"
-              >
-                {expanded ? "Hide" : "Transcript"}
-              </button>
-              <button
-                onClick={handleDownload}
-                disabled={downloading}
-                title="Download as Word doc"
-                className="flex items-center gap-1.5 text-[11px] font-sans text-muted-foreground hover:text-primary px-2 py-1 rounded-md hover:bg-primary/5 transition-colors disabled:opacity-50"
-              >
-                {downloading
-                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  : <Download className="h-3.5 w-3.5" />}
-                <span>Notes</span>
-              </button>
-            </>
-          )}
-          {doc.status === "processing" && (
-            <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>
-          )}
-          {doc.status === "failed" && (
-            <span className="text-[10px] font-sans text-destructive">Failed</span>
-          )}
+          <div className="mt-1.5 flex items-center gap-1.5">
+            {getStatusIcon(doc.status)}
+            {doc.status === "ready" && <span className="text-[10px] font-sans text-emerald-500">Indexed</span>}
+            {doc.status === "processing" && <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>}
+            {doc.status === "failed" && <span className="text-[10px] font-sans text-destructive">Failed to index</span>}
+          </div>
         </div>
       </div>
 
-      {/* Expandable transcript panel */}
+      {/* Action bar — only when indexed */}
+      {doc.status === "ready" && (
+        <div className="border-t border-border/30 flex divide-x divide-border/30">
+          <button
+            onClick={handleToggle}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-[12px] font-sans text-muted-foreground hover:text-foreground hover:bg-muted/20 transition-colors"
+          >
+            {expanded
+              ? <><ChevronUp className="h-3.5 w-3.5" />Hide transcript</>
+              : <><ChevronDown className="h-3.5 w-3.5" />Read transcript</>}
+          </button>
+          <button
+            onClick={handleDownload}
+            disabled={downloading}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-[12px] font-sans text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors disabled:opacity-50"
+          >
+            {downloading
+              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              : <Download className="h-3.5 w-3.5" />}
+            Download notes
+          </button>
+        </div>
+      )}
+
+      {/* Transcript panel */}
       {expanded && doc.status === "ready" && (
         <div className="border-t border-border/20 px-4 py-3 bg-muted/5">
           {loadingTranscript ? (
