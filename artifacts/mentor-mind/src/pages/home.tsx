@@ -1143,16 +1143,20 @@ export default function Home() {
             <h1 className="text-3xl md:text-5xl font-serif text-foreground tracking-tight">
               {activeFolder
                 ? `Ask about ${activeFolder.name}`
-                : folders.length === 0
-                  ? "Build your Inner Council"
-                  : "Ask your Inner Council"}
+                : foldersLoading
+                  ? "\u00A0"
+                  : folders.length === 0
+                    ? "Build your Inner Council"
+                    : "Ask your Inner Council"}
             </h1>
             <p className="text-muted-foreground font-sans text-sm md:text-base">
-              {folders.length === 0
-                ? "Add your first person to begin — then upload their content and ask questions."
-                : hasDocuments
-                  ? "Your curated knowledge group. Go ahead, prompt in!"
-                  : "Add content below, then ask questions grounded strictly in that material."}
+              {foldersLoading
+                ? "\u00A0"
+                : folders.length === 0
+                  ? "Add your first person to begin — then upload their content and ask questions."
+                  : hasDocuments
+                    ? "Your curated knowledge group. Go ahead, prompt in!"
+                    : "Add content below, then ask questions grounded strictly in that material."}
             </p>
           </div>
 
@@ -1222,7 +1226,7 @@ export default function Home() {
             className="max-w-4xl mx-auto w-full px-4 pb-12"
           >
             {/* Empty-state onboarding when user has no people yet */}
-            {folders.length === 0 && (
+            {!foldersLoading && folders.length === 0 && (
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -1311,7 +1315,16 @@ export default function Home() {
               </div>
             </div>
 
-            {folders.length > 0 && (
+            {foldersLoading ? (
+              <>
+                <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
+                  Add to knowledge base
+                </p>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-28 w-full rounded-xl" />)}
+                </div>
+              </>
+            ) : folders.length > 0 && (
               <>
                 <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
                   Add to knowledge base
@@ -1338,12 +1351,12 @@ export default function Home() {
               </>
             )}
 
-            {folders.length > 0 && (convsLoading || (conversations && conversations.length > 0)) && (
+            {(foldersLoading || folders.length > 0) && (foldersLoading || convsLoading || (conversations && conversations.length > 0)) && (
               <div className="mt-10">
                 <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground mb-4">
                   Recent sessions
                 </p>
-                {convsLoading ? (
+                {(foldersLoading || convsLoading) ? (
                   <div className="space-y-2">
                     {[1, 2].map(i => <Skeleton key={i} className="h-14 w-full rounded-lg" />)}
                   </div>
