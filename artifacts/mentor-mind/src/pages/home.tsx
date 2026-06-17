@@ -122,10 +122,6 @@ function getStatusIcon(status: string) {
   }
 }
 
-function getCategoryIcon(cat: Category) {
-  const meta = BROWSE_CATEGORIES.find(c => c.id === cat);
-  return meta ? meta.icon : <FileText className="h-3.5 w-3.5" />;
-}
 
 function getCategoryAccent(cat: Category) {
   return BROWSE_CATEGORIES.find(c => c.id === cat)?.accent ?? "text-muted-foreground";
@@ -401,23 +397,38 @@ function PeopleHubView({
 }
 
 // --- PERSON CATEGORY VIEW (4 cards for a specific person) ---
-function PersonCategoryView({
+function PersonDetailView({
   folderName,
   folderDocs,
   categoryMap,
-  onCategoryClick,
+  initialCat,
   onBack,
   onAddContent,
+  onCatChange,
 }: {
   folderName: string;
   folderDocs: DocItem[];
   categoryMap: Record<number, string>;
-  onCategoryClick: (cat: Category) => void;
+  initialCat: Category | null;
   onBack: () => void;
   onAddContent: (cat: Category) => void;
+  onCatChange: (cat: Category) => void;
 }) {
   const countForCat = (cat: Category) =>
     folderDocs.filter(d => categoryMap[d.id] === cat).length;
+
+  const defaultTab: Category =
+    initialCat ??
+    BROWSE_CATEGORIES.find(c => countForCat(c.id) > 0)?.id ??
+    BROWSE_CATEGORIES[0].id;
+
+  const [activeTab, setActiveTab] = useState<Category>(defaultTab);
+
+  const handleTabChange = (val: string) => {
+    const cat = val as Category;
+    setActiveTab(cat);
+    onCatChange(cat);
+  };
 
   return (
     <motion.div
@@ -427,7 +438,7 @@ function PersonCategoryView({
       className="max-w-4xl mx-auto w-full px-4 pb-12"
     >
       {/* Breadcrumb */}
-      <div className="flex items-center gap-2 mb-6">
+      <div className="flex items-center gap-2 mb-5">
         <button
           onClick={onBack}
           className="flex items-center gap-1 text-xs font-sans text-muted-foreground hover:text-foreground transition-colors"
@@ -442,38 +453,109 @@ function PersonCategoryView({
         </div>
       </div>
 
-      {/* 4 category cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {BROWSE_CATEGORIES.map(cat => {
-          const count = countForCat(cat.id);
-          return (
-            <motion.button
-              key={cat.id}
-              onClick={() => count > 0 ? onCategoryClick(cat.id) : onAddContent(cat.id)}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              className={`group flex flex-col items-start gap-3 p-5 rounded-xl border border-border/40 bg-card/40 text-left transition-all cursor-pointer ${cat.border}`}
-            >
-              <div className={`transition-colors text-muted-foreground ${cat.accent} group-hover:${cat.accent}`}>
-                {cat.icon}
-              </div>
-              <div>
-                <p className="font-serif text-sm font-medium text-foreground">{cat.label}</p>
-                <p className="font-sans text-xs text-muted-foreground mt-0.5 leading-snug">{cat.description}</p>
-                {count > 0 && (
-                  <p className="font-sans text-[10px] text-primary/60 mt-1">{count} item{count !== 1 ? "s" : ""}</p>
-                )}
-              </div>
-            </motion.button>
-          );
-        })}
+      {/* Header row */}
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="font-serif text-2xl text-foreground">{folderName}</h2>
+        <Button
+          size="sm"
+          variant="outline"
+          className="font-sans text-xs gap-1.5"
+          onClick={() => onAddContent(activeTab)}
+        >
+          <Upload className="h-3.5 w-3.5" />
+          Add Content
+        </Button>
       </div>
 
-      {folderDocs.length === 0 && (
-        <p className="text-sm font-sans text-muted-foreground/50 text-center mt-10">
-          No content assigned to {folderName} yet. Upload content and assign it here.
-        </p>
-      )}
+      {/* Tabs */}
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList className="mb-4 h-auto flex-wrap gap-1 bg-transparent p-0 justify-start">
+          {BROWSE_CATEGORIES.map(cat => {
+            const count = countForCat(cat.id);
+            return (
+              <TabsTrigger
+                key={cat.id}
+                value={cat.id}
+                className="font-sans text-xs gap-1.5 data-[state=active]:bg-card data-[state=active]:shadow-sm rounded-lg px-3 py-1.5"
+              >
+                <span className={cn("shrink-0", cat.accent)}>{cat.icon}</span>
+                {cat.label}
+                {count > 0 && (
+                  <span className="ml-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary/70 leading-none">
+                    {count}
+                  </span>
+                )}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+
+        {BROWSE_CATEGORIES.map(cat => {
+          const catDocs = folderDocs.filter(d => categoryMap[d.id] === cat.id);
+          const meta = BROWSE_CATEGORIES.find(c => c.id === cat.id)!;
+          return (
+            <TabsContent key={cat.id} value={cat.id} className="mt-0">
+              {catDocs.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
+                  <span className={cn("opacity-30", meta.accent)}>{meta.icon}</span>
+                  <p className="font-sans text-sm text-muted-foreground">
+                    No {meta.label.toLowerCase()} content for {folderName} yet.
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="font-sans text-xs gap-1.5 mt-2"
+                    onClick={() => onAddContent(cat.id)}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Add {meta.label}
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {catDocs.map(doc =>
+                    cat.id === "twitter" ? (
+                      <TwitterDocExpanded key={doc.id} doc={doc} onDeleted={() => {}} />
+                    ) : (
+                      <div
+                        key={doc.id}
+                        className="flex items-center gap-3 px-4 py-3 bg-card/40 border border-border/30 rounded-lg hover:bg-card/60 transition-colors"
+                      >
+                        <span className={cn("shrink-0", meta.accent)}>{meta.icon}</span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
+                          {doc.url && (
+                            <a
+                              href={doc.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] font-sans text-muted-foreground/60 hover:text-primary truncate block mt-0.5"
+                            >
+                              {doc.url}
+                            </a>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {getStatusIcon(doc.status)}
+                          {doc.status === "ready" && (
+                            <span className="text-[10px] font-sans text-emerald-500">Indexed</span>
+                          )}
+                          {doc.status === "processing" && (
+                            <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>
+                          )}
+                          {doc.status === "failed" && (
+                            <span className="text-[10px] font-sans text-destructive">Failed</span>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+            </TabsContent>
+          );
+        })}
+      </Tabs>
     </motion.div>
   );
 }
@@ -606,134 +688,6 @@ function TwitterDocExpanded({ doc, onDeleted }: { doc: DocItem; onDeleted: () =>
         </p>
       )}
     </div>
-  );
-}
-
-// --- CATEGORY CONTENT VIEW (docs for person + category) ---
-function CategoryContentView({
-  folderName,
-  folderId,
-  category,
-  folderDocs,
-  categoryMap,
-  onBack,
-  onAddContent,
-}: {
-  folderName: string;
-  folderId: string;
-  category: Category;
-  folderDocs: DocItem[];
-  categoryMap: Record<number, string>;
-  onBack: () => void;
-  onAddContent: (cat: Category) => void;
-}) {
-  const [, setLocation] = useLocation();
-  const catMeta = BROWSE_CATEGORIES.find(c => c.id === category)!;
-  const docs = folderDocs.filter(d => categoryMap[d.id] === category);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="max-w-4xl mx-auto w-full px-4 pb-12"
-    >
-      {/* Breadcrumb */}
-      <div className="flex items-center gap-2 mb-6">
-        <button
-          onClick={() => setLocation("/?view=people")}
-          className="text-xs font-sans text-muted-foreground hover:text-foreground transition-colors"
-        >
-          People
-        </button>
-        <span className="text-muted-foreground/30 text-xs">/</span>
-        <button
-          onClick={onBack}
-          className="flex items-center gap-1.5 text-xs font-sans text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <User className="h-3 w-3" />
-          {folderName}
-        </button>
-        <span className="text-muted-foreground/30 text-xs">/</span>
-        <div className={`flex items-center gap-1.5 text-xs font-sans ${catMeta.accent}`}>
-          <span className="h-3 w-3">{getCategoryIcon(category)}</span>
-          {catMeta.label}
-        </div>
-      </div>
-
-      {/* Header */}
-      <div className="flex items-center justify-between mb-5">
-        <div className={`flex items-center gap-2 ${catMeta.accent}`}>
-          {catMeta.icon}
-          <h2 className="font-serif text-xl text-foreground">{catMeta.label}</h2>
-          {docs.length > 0 && (
-            <span className="text-sm font-sans text-muted-foreground ml-1">
-              ({docs.length})
-            </span>
-          )}
-        </div>
-        <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5" onClick={() => onAddContent(category)}>
-          <Upload className="h-3.5 w-3.5" />
-          Add {catMeta.label}
-        </Button>
-      </div>
-
-      {docs.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
-          <span className={`opacity-30 ${catMeta.accent}`}>{catMeta.icon}</span>
-          <p className="font-sans text-sm text-muted-foreground">
-            No {catMeta.label.toLowerCase()} content for {folderName} yet.
-          </p>
-          <Button size="sm" variant="outline" className="font-sans text-xs gap-1.5 mt-2" onClick={() => onAddContent(category)}>
-            <Upload className="h-3.5 w-3.5" />
-            Add {catMeta.label}
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {docs.map(doc =>
-            category === "twitter" ? (
-              <TwitterDocExpanded key={doc.id} doc={doc} onDeleted={() => {}} />
-            ) : (
-              <div
-                key={doc.id}
-                className="flex items-center gap-3 px-4 py-3 bg-card/40 border border-border/30 rounded-lg hover:bg-card/60 transition-colors group"
-              >
-                <span className={`shrink-0 ${catMeta.accent}`}>
-                  {catMeta.icon}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
-                  {doc.url && (
-                    <a
-                      href={doc.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={e => e.stopPropagation()}
-                      className="text-[11px] font-sans text-muted-foreground/60 hover:text-primary truncate block mt-0.5"
-                    >
-                      {doc.url}
-                    </a>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {getStatusIcon(doc.status)}
-                  {doc.status === "ready" && (
-                    <span className="text-[10px] font-sans text-emerald-500">Indexed</span>
-                  )}
-                  {doc.status === "processing" && (
-                    <span className="text-[10px] font-sans text-amber-500">Processing…</span>
-                  )}
-                  {doc.status === "failed" && (
-                    <span className="text-[10px] font-sans text-destructive">Failed</span>
-                  )}
-                </div>
-              </div>
-            )
-          )}
-        </div>
-      )}
-    </motion.div>
   );
 }
 
@@ -947,30 +901,19 @@ export default function Home() {
 
       {/* Routed content area */}
       <AnimatePresence mode="wait">
-        {inPeopleView && activeFolder && activeCat ? (
-          // Level 3: specific category content for a person
-          <CategoryContentView
-            key={`cat-${activeFolderId}-${activeCat}`}
-            folderName={activeFolder.name}
-            folderId={activeFolderId!}
-            category={activeCat}
-            folderDocs={folderDocs}
-            categoryMap={categoryMap}
-            onBack={() => setLocation(`/?view=people&folder=${encodeURIComponent(activeFolderId!)}`)}
-            onAddContent={(cat) => setOpenCategory(cat)}
-          />
-        ) : inPeopleView && activeFolder ? (
-          // Level 2: person's 4 category cards
-          <PersonCategoryView
+        {inPeopleView && activeFolder ? (
+          // Person detail: tabbed view (tabs replace old 2-level card→list nav)
+          <PersonDetailView
             key={`person-${activeFolderId}`}
             folderName={activeFolder.name}
             folderDocs={folderDocs}
             categoryMap={categoryMap}
-            onCategoryClick={(cat) =>
-              setLocation(`/?view=people&folder=${encodeURIComponent(activeFolderId!)}&cat=${cat}`)
-            }
+            initialCat={activeCat}
             onBack={() => setLocation("/?view=people")}
             onAddContent={(cat) => setOpenCategory(cat)}
+            onCatChange={(cat) =>
+              setLocation(`/?view=people&folder=${encodeURIComponent(activeFolderId!)}&cat=${cat}`)
+            }
           />
         ) : inPeopleView ? (
           // Level 1: all people cards
