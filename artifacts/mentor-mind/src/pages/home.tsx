@@ -255,7 +255,7 @@ function PeopleHubView({
   folders: { id: string; name: string }[];
   isLoading: boolean;
   allDocs: DocItem[];
-  docFolderMap: Record<number, string>;
+  docFolderMap: Record<number, string[]>;
   onFolderClick: (id: string) => void;
   onAddContent: () => void;
   onAddPerson: () => void;
@@ -291,7 +291,7 @@ function PeopleHubView({
   };
 
   const getCount = (folderId: string) =>
-    Object.values(docFolderMap).filter(fid => fid === folderId).length;
+    Object.values(docFolderMap).filter(fids => fids.includes(folderId)).length;
 
   const handleRenameOpen = (folder: { id: string; name: string }) => {
     setRenamingFolder(folder);

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { db, documentFolderAssignmentsTable } from "@workspace/db";
 import { requireAuth } from "../middlewares/requireAuth";
 import { BulkUpsertFolderAssignmentsBody } from "@workspace/api-zod";
@@ -35,23 +35,67 @@ router.put("/folder-assignments", requireAuth, async (req, res): Promise<void> =
     return;
   }
 
-  await db
-    .insert(documentFolderAssignmentsTable)
-    .values(
-      assignments.map((a) => ({
-        userId,
-        documentId: a.documentId,
-        folderId: a.folderId ?? null,
-        category: a.category ?? null,
-      })),
-    )
-    .onConflictDoUpdate({
-      target: [documentFolderAssignmentsTable.userId, documentFolderAssignmentsTable.documentId],
-      set: {
-        folderId: sql`COALESCE(EXCLUDED.folder_id, document_folder_assignments.folder_id)`,
-        category: sql`COALESCE(EXCLUDED.category, document_folder_assignments.category)`,
-      },
-    });
+  for (const a of assignments) {
+    if (a.folderId != null) {
+      // Folder assignment: insert a new row only if this (userId, documentId, folderId) triple doesn't exist yet.
+      // This allows the same document to be assigned to multiple folders (people).
+      const existing = await db
+        .select({ id: documentFolderAssignmentsTable.id })
+        .from(documentFolderAssignmentsTable)
+        .where(
+          and(
+            eq(documentFolderAssignmentsTable.userId, userId),
+            eq(documentFolderAssignmentsTable.documentId, a.documentId),
+            eq(documentFolderAssignmentsTable.folderId, a.folderId),
+          ),
+        )
+        .limit(1);
+
+      if (existing.length === 0) {
+        await db.insert(documentFolderAssignmentsTable).values({
+          userId,
+          documentId: a.documentId,
+          folderId: a.folderId,
+          category: a.category ?? null,
+        });
+      }
+
+      // Sync category across all rows for this document so the value stays consistent.
+      if (a.category != null) {
+        await db
+          .update(documentFolderAssignmentsTable)
+          .set({ category: a.category })
+          .where(
+            and(
+              eq(documentFolderAssignmentsTable.userId, userId),
+              eq(documentFolderAssignmentsTable.documentId, a.documentId),
+            ),
+          );
+      }
+    } else if (a.category != null) {
+      // Category-only assignment: update every existing row for this document.
+      // If no rows exist yet, insert a placeholder row (no folder) to persist the category.
+      const updated = await db
+        .update(documentFolderAssignmentsTable)
+        .set({ category: a.category })
+        .where(
+          and(
+            eq(documentFolderAssignmentsTable.userId, userId),
+            eq(documentFolderAssignmentsTable.documentId, a.documentId),
+          ),
+        )
+        .returning({ id: documentFolderAssignmentsTable.id });
+
+      if (updated.length === 0) {
+        await db.insert(documentFolderAssignmentsTable).values({
+          userId,
+          documentId: a.documentId,
+          folderId: null,
+          category: a.category,
+        });
+      }
+    }
+  }
 
   const all = await db
     .select()

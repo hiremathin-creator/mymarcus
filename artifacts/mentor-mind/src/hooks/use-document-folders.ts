@@ -13,10 +13,14 @@ export function useDocumentFolders() {
     query: { queryKey },
   });
 
-  const map: Record<number, string> = {};
+  // A document can now belong to multiple folders (people).
+  // map: documentId → array of folderIds
+  const map: Record<number, string[]> = {};
   for (const a of assignments) {
     if (a.folderId != null) {
-      map[a.documentId] = String(a.folderId);
+      const fid = String(a.folderId);
+      if (!map[a.documentId]) map[a.documentId] = [];
+      if (!map[a.documentId].includes(fid)) map[a.documentId].push(fid);
     }
   }
 
@@ -29,13 +33,14 @@ export function useDocumentFolders() {
 
   const getDocIdsForFolder = (folderId: string): Set<number> => {
     const ids = new Set<number>();
-    for (const [id, fid] of Object.entries(map)) {
-      if (fid === folderId) ids.add(Number(id));
+    for (const [id, fids] of Object.entries(map)) {
+      if (fids.includes(folderId)) ids.add(Number(id));
     }
     return ids;
   };
 
-  const getFolderForDoc = (documentId: number): string | undefined => map[documentId];
+  // Returns the first folder for a doc (backward compat for single-folder contexts).
+  const getFolderForDoc = (documentId: number): string | undefined => map[documentId]?.[0];
 
   const removeFolderAssignments = async (folderId: string): Promise<void> => {
     await deleteFolderAssignmentsByFolder(Number(folderId));
