@@ -371,6 +371,11 @@ router.post("/mentors/:id/ingest/file", requireAuth, upload.single("file"), asyn
   })();
 });
 
+// INVARIANT: audio documents MUST be stored with sourceType="audio" AND isAudioRecording=true.
+// These two fields must always be set together — the DB enforces this via the
+// "audio_recording_type_invariant" CHECK constraint (see lib/db/src/schema/documents.ts).
+// If you add a new upload path for audio, copy this pattern exactly. Never use
+// sourceType="text" for audio recordings (that was the original bug requiring the backfill).
 router.post("/mentors/:id/ingest/audio", requireAuth, upload.single("audio"), async (req, res): Promise<void> => {
   const userId = (req as unknown as AuthedRequest).userId;
   const mentorId = parseInt(String(req.params.id), 10);
@@ -389,6 +394,8 @@ router.post("/mentors/:id/ingest/audio", requireAuth, upload.single("audio"), as
   const customTitle = Array.isArray(rawTitle) ? String(rawTitle[0] ?? "").trim() : typeof rawTitle === "string" ? rawTitle.trim() : "";
   const title = (customTitle || `Recording ${new Date().toLocaleDateString()}`).slice(0, 120);
 
+  // Both sourceType="audio" and isAudioRecording=true are required together.
+  // Omitting or changing either will violate the DB check constraint above.
   const [doc] = await db
     .insert(documentsTable)
     .values({ mentorId, title, sourceType: "audio", sourceUrl: null, status: "processing", chunkCount: 0, isAudioRecording: true })
