@@ -414,8 +414,18 @@ function PersonDetailView({
   onAddContent: (cat: Category) => void;
   onCatChange: (cat: Category) => void;
 }) {
+  // Infer category from stored value first, then fall back to sourceType
+  const effectiveCat = (doc: DocItem): Category => {
+    const stored = categoryMap[doc.id] as Category | undefined;
+    if (stored && BROWSE_CATEGORIES.some(c => c.id === stored)) return stored;
+    if (doc.sourceType === "youtube") return "youtube";
+    if (doc.sourceType === "twitter") return "twitter";
+    if (doc.sourceType === "url") return "articles";
+    return "others";
+  };
+
   const countForCat = (cat: Category) =>
-    folderDocs.filter(d => categoryMap[d.id] === cat).length;
+    folderDocs.filter(d => effectiveCat(d) === cat).length;
 
   const defaultTab: Category =
     initialCat ??
@@ -491,7 +501,7 @@ function PersonDetailView({
         </TabsList>
 
         {BROWSE_CATEGORIES.map(cat => {
-          const catDocs = folderDocs.filter(d => categoryMap[d.id] === cat.id);
+          const catDocs = folderDocs.filter(d => effectiveCat(d) === cat.id);
           const meta = BROWSE_CATEGORIES.find(c => c.id === cat.id)!;
           return (
             <TabsContent key={cat.id} value={cat.id} className="mt-0">
@@ -848,7 +858,8 @@ export default function Home() {
 
   return (
     <div className="flex flex-col min-h-[calc(100dvh-57px)]">
-      {/* Hero / Prompt */}
+      {/* Hero / Prompt — only show on home & people hub, not on person detail */}
+      {!(inPeopleView && activeFolderId) && (
       <div className="flex flex-col items-center justify-center px-4 pt-8 md:pt-14 pb-6 md:pb-10">
         <motion.div
           className="w-full max-w-2xl space-y-4 md:space-y-7 text-center"
@@ -898,6 +909,7 @@ export default function Home() {
           </p>
         </motion.div>
       </div>
+      )}
 
       {/* Routed content area */}
       <AnimatePresence mode="wait">
