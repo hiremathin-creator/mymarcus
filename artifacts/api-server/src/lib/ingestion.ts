@@ -96,7 +96,7 @@ export async function scrapeTwitterByHandle(handle: string, maxTweets = 200): Pr
   let nextToken: string | undefined;
 
   while (tweets.length < maxTweets) {
-    const count = Math.min(maxTweets - tweets.length, 100);
+    const count = Math.max(5, Math.min(maxTweets - tweets.length, 100));
     const params = new URLSearchParams({
       max_results: String(count),
       "tweet.fields": "created_at,text",
