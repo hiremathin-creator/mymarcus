@@ -831,80 +831,142 @@ function TwitterDocExpanded({ doc, onDeleted }: { doc: DocItem; onDeleted: () =>
 // --- YOUTUBE DOC CARD ---
 function YoutubeDocCard({ doc }: { doc: DocItem }) {
   const [downloading, setDownloading] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [transcript, setTranscript] = useState<string | null>(null);
+  const [loadingTranscript, setLoadingTranscript] = useState(false);
 
-  const handleDownload = async () => {
-    setDownloading(true);
+  const loadChunks = async (): Promise<string> => {
+    if (transcript !== null) return transcript;
+    setLoadingTranscript(true);
     try {
       const res = await fetch(`/api/documents/${doc.id}/chunks`);
       const data = await res.json() as { chunks: { content: string; chunkIndex: number }[] };
       const sorted = [...data.chunks].sort((a, b) => a.chunkIndex - b.chunkIndex);
-      const transcript = sorted.map(c => c.content).join("\n\n");
-      const header = [
-        `# ${doc.title}`,
-        ``,
-        `Source: ${doc.url ?? "YouTube"}`,
-        `Downloaded: ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}`,
-        ``,
-        `---`,
-        ``,
-      ].join("\n");
-      const blob = new Blob([header + transcript], { type: "text/markdown;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
+      const text = sorted.map(c => c.content).join("\n\n");
+      setTranscript(text);
+      return text;
+    } catch {
+      setTranscript("");
+      return "";
+    } finally {
+      setLoadingTranscript(false);
+    }
+  };
+
+  const handleToggle = () => {
+    const next = !expanded;
+    setExpanded(next);
+    if (next) loadChunks();
+  };
+
+  const handleDownload = async () => {
+    setDownloading(true);
+    try {
+      const text = await loadChunks();
+      const dateStr = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+      const paragraphs = text
+        .split(/\n\n+/)
+        .map(p => p.trim())
+        .filter(Boolean)
+        .map(p => `<p>${p.replace(/\n/g, "<br/>")}</p>`)
+        .join("\n");
+      const html = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+<head><meta charset='utf-8'><title>${doc.title}</title>
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>90</w:Zoom></w:WordDocument></xml><![endif]-->
+<style>body{font-family:Calibri,sans-serif;font-size:11pt;line-height:1.6;margin:2cm}h1{font-size:18pt}p{margin-bottom:8pt}</style>
+</head>
+<body>
+<h1>${doc.title}</h1>
+<p><b>Source:</b> <a href="${doc.url ?? ""}">${doc.url ?? "YouTube"}</a></p>
+<p><b>Downloaded:</b> ${dateStr}</p>
+<hr/>
+${paragraphs}
+</body></html>`;
+      const blob = new Blob(["\ufeff", html], { type: "application/msword" });
+      const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url;
-      a.download = `${doc.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()}-transcript.md`;
+      a.href = blobUrl;
+      a.download = `${doc.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()}-transcript.doc`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      URL.revokeObjectURL(blobUrl);
     } catch {
-      // silently ignore download errors
+      // silently ignore
     } finally {
       setDownloading(false);
     }
   };
 
   return (
-    <div className="flex items-center gap-3 px-4 py-3 bg-card/40 border border-border/30 rounded-lg hover:bg-card/60 transition-colors">
-      <Youtube className="h-5 w-5 text-red-400 shrink-0" />
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
-        {doc.url && (
-          <a
-            href={doc.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[11px] font-sans text-muted-foreground/60 hover:text-primary truncate block mt-0.5"
-          >
-            {doc.url}
-          </a>
-        )}
-      </div>
-      <div className="flex items-center gap-2 shrink-0">
-        {getStatusIcon(doc.status)}
-        {doc.status === "ready" && (
-          <>
-            <span className="text-[10px] font-sans text-emerald-500">Indexed</span>
-            <button
-              onClick={handleDownload}
-              disabled={downloading}
-              title="Download transcript as Markdown notes"
-              className="flex items-center gap-1.5 text-[11px] font-sans text-muted-foreground hover:text-primary px-2 py-1 rounded-md hover:bg-primary/5 transition-colors disabled:opacity-50"
+    <div className="rounded-lg border border-border/30 bg-card/40 overflow-hidden">
+      {/* Header row */}
+      <div className="flex items-center gap-3 px-4 py-3 hover:bg-card/60 transition-colors">
+        <Youtube className="h-5 w-5 text-red-400 shrink-0" />
+        <div className="flex-1 min-w-0">
+          {doc.url ? (
+            <a
+              href={doc.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-sans text-foreground/90 hover:text-primary hover:underline truncate block"
             >
-              {downloading
-                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                : <Download className="h-3.5 w-3.5" />}
-              <span>Notes</span>
-            </button>
-          </>
-        )}
-        {doc.status === "processing" && (
-          <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>
-        )}
-        {doc.status === "failed" && (
-          <span className="text-[10px] font-sans text-destructive">Failed</span>
-        )}
+              {doc.title}
+            </a>
+          ) : (
+            <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {getStatusIcon(doc.status)}
+          {doc.status === "ready" && (
+            <>
+              <button
+                onClick={handleToggle}
+                className="text-[11px] font-sans text-muted-foreground hover:text-foreground px-2 py-1 rounded-md hover:bg-muted/30 transition-colors"
+              >
+                {expanded ? "Hide" : "Transcript"}
+              </button>
+              <button
+                onClick={handleDownload}
+                disabled={downloading}
+                title="Download as Word doc"
+                className="flex items-center gap-1.5 text-[11px] font-sans text-muted-foreground hover:text-primary px-2 py-1 rounded-md hover:bg-primary/5 transition-colors disabled:opacity-50"
+              >
+                {downloading
+                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  : <Download className="h-3.5 w-3.5" />}
+                <span>Notes</span>
+              </button>
+            </>
+          )}
+          {doc.status === "processing" && (
+            <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>
+          )}
+          {doc.status === "failed" && (
+            <span className="text-[10px] font-sans text-destructive">Failed</span>
+          )}
+        </div>
       </div>
+
+      {/* Expandable transcript panel */}
+      {expanded && doc.status === "ready" && (
+        <div className="border-t border-border/20 px-4 py-3 bg-muted/5">
+          {loadingTranscript ? (
+            <div className="space-y-2 py-1 animate-pulse">
+              {[95, 88, 92, 75, 60].map((w, i) => (
+                <div key={i} className="h-2 bg-muted/30 rounded" style={{ width: `${w}%` }} />
+              ))}
+            </div>
+          ) : transcript ? (
+            <div className="max-h-72 overflow-y-auto pr-1">
+              <p className="text-xs font-sans text-foreground/75 leading-relaxed whitespace-pre-wrap">{transcript}</p>
+            </div>
+          ) : (
+            <p className="text-xs font-sans text-muted-foreground">No transcript content found.</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
