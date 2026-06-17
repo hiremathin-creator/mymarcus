@@ -13,8 +13,24 @@ import {
   ArrowRight, FileText, Youtube, Loader2, Trash2,
   MessageSquare, CalendarDays, CheckCircle2, XCircle,
   Upload, BookOpen, Newspaper, MoreHorizontal,
-  User, Globe, Users, ChevronLeft, Pencil,
+  User, Globe, Users, ChevronLeft, Pencil, GripVertical,
 } from "lucide-react";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  useSortable,
+  rectSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { useFolderOrder } from "@/hooks/use-folder-order";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -127,6 +143,101 @@ function getCategoryAccent(cat: Category) {
   return BROWSE_CATEGORIES.find(c => c.id === cat)?.accent ?? "text-muted-foreground";
 }
 
+// --- SORTABLE FOLDER CARD ---
+function SortableFolderCard({
+  folder,
+  count,
+  onFolderClick,
+  onRenameOpen,
+  onDeleteOpen,
+}: {
+  folder: { id: string; name: string };
+  count: number;
+  onFolderClick: (id: string) => void;
+  onRenameOpen: (folder: { id: string; name: string }) => void;
+  onDeleteOpen: (folder: { id: string; name: string }) => void;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: folder.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.4 : undefined,
+    zIndex: isDragging ? 10 : undefined,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="group relative flex flex-col items-start gap-3 p-4 rounded-xl border border-border/40 bg-card/40 text-left hover:border-primary/40 hover:bg-card/60 transition-colors cursor-pointer"
+      onClick={() => onFolderClick(folder.id)}
+    >
+      <div className="flex items-center justify-between w-full">
+        <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
+          <User className="h-4 w-4 text-primary/60" />
+        </div>
+        <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+          {/* drag handle */}
+          <button
+            {...attributes}
+            {...listeners}
+            className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground/30 hover:text-muted-foreground hover:bg-accent/60 opacity-0 group-hover:opacity-100 transition-all touch-none"
+            aria-label="Drag to reorder"
+          >
+            <GripVertical className="h-3.5 w-3.5" />
+          </button>
+          {count > 0 && (
+            <span className="text-xs font-sans text-muted-foreground group-hover:opacity-0 transition-opacity">
+              {count}
+            </span>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground/50 hover:text-foreground hover:bg-accent/60 opacity-0 group-hover:opacity-100 transition-all focus:opacity-100"
+                aria-label="More options"
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="font-sans text-sm">
+              <DropdownMenuItem
+                className="gap-2 cursor-pointer"
+                onClick={() => onRenameOpen(folder)}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Rename
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="gap-2 cursor-pointer text-destructive focus:text-destructive"
+                onClick={() => onDeleteOpen(folder)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+      <div>
+        <p className="font-serif text-sm font-medium text-foreground">{folder.name}</p>
+        <p className="text-[10px] font-sans text-muted-foreground/50 mt-0.5">
+          {count > 0 ? `${count} item${count !== 1 ? "s" : ""}` : "No content yet"}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 // --- PEOPLE HUB (all persons grid) ---
 function PeopleHubView({
   folders,
@@ -153,6 +264,29 @@ function PeopleHubView({
   const [renamingFolder, setRenamingFolder] = useState<{ id: string; name: string } | null>(null);
   const [renameInput, setRenameInput] = useState("");
   const [deletingFolder, setDeletingFolder] = useState<{ id: string; name: string } | null>(null);
+
+  const folderIds = folders.map(f => f.id);
+  const { orderedIds, setOrder } = useFolderOrder(folderIds);
+  const orderedFolders = orderedIds
+    .map(id => folders.find(f => f.id === id))
+    .filter((f): f is { id: string; name: string } => f !== undefined);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+  );
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = orderedIds.indexOf(String(active.id));
+    const newIndex = orderedIds.indexOf(String(over.id));
+    if (oldIndex === -1 || newIndex === -1) return;
+    const next = [...orderedIds];
+    next.splice(oldIndex, 1);
+    next.splice(newIndex, 0, String(active.id));
+    setOrder(next);
+  };
 
   const getCount = (folderId: string) =>
     Object.values(docFolderMap).filter(fid => fid === folderId).length;
@@ -259,66 +393,22 @@ function PeopleHubView({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-        {folders.map(folder => {
-          const count = getCount(folder.id);
-          return (
-            <motion.div
-              key={folder.id}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              className="group relative flex flex-col items-start gap-3 p-4 rounded-xl border border-border/40 bg-card/40 text-left hover:border-primary/40 hover:bg-card/60 transition-all cursor-pointer"
-              onClick={() => onFolderClick(folder.id)}
-            >
-              <div className="flex items-center justify-between w-full">
-                <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                  <User className="h-4 w-4 text-primary/60" />
-                </div>
-                <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                  {count > 0 && (
-                    <span className="text-xs font-sans text-muted-foreground group-hover:opacity-0 transition-opacity">
-                      {count}
-                    </span>
-                  )}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground/50 hover:text-foreground hover:bg-accent/60 opacity-0 group-hover:opacity-100 transition-all focus:opacity-100"
-                        aria-label="More options"
-                      >
-                        <MoreHorizontal className="h-3.5 w-3.5" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="font-sans text-sm">
-                      <DropdownMenuItem
-                        className="gap-2 cursor-pointer"
-                        onClick={() => handleRenameOpen(folder)}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Rename
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        className="gap-2 cursor-pointer text-destructive focus:text-destructive"
-                        onClick={() => setDeletingFolder(folder)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
-              <div>
-                <p className="font-serif text-sm font-medium text-foreground">{folder.name}</p>
-                <p className="text-[10px] font-sans text-muted-foreground/50 mt-0.5">
-                  {count > 0 ? `${count} item${count !== 1 ? "s" : ""}` : "No content yet"}
-                </p>
-              </div>
-            </motion.div>
-          );
-        })}
-      </div>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <SortableContext items={orderedIds} strategy={rectSortingStrategy}>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {orderedFolders.map(folder => (
+              <SortableFolderCard
+                key={folder.id}
+                folder={folder}
+                count={getCount(folder.id)}
+                onFolderClick={onFolderClick}
+                onRenameOpen={handleRenameOpen}
+                onDeleteOpen={setDeletingFolder}
+              />
+            ))}
+          </div>
+        </SortableContext>
+      </DndContext>
 
       {allDocs.length > 0 && (
         <div className="mt-10">
