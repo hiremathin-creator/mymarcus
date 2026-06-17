@@ -78,6 +78,7 @@ interface DocItem {
   sourceType: string;
   status: string;
   url?: string | null;
+  isAudioRecording?: boolean;
 }
 
 const BROWSE_CATEGORIES: {
@@ -657,7 +658,7 @@ function PersonDetailView({
                       <YoutubeDocCard key={doc.id} doc={doc} />
                     ) : cat.id === "twitter" ? (
                       <TwitterDocExpanded key={doc.id} doc={doc} onDeleted={() => {}} />
-                    ) : (doc.sourceType === "audio" || (doc.sourceType === "text" && !doc.url)) ? (
+                    ) : doc.isAudioRecording ? (
                       <AudioDocCard key={doc.id} doc={doc} />
                     ) : (
                       <div

@@ -388,7 +388,7 @@ router.post("/mentors/:id/ingest/audio", requireAuth, upload.single("audio"), as
 
   const [doc] = await db
     .insert(documentsTable)
-    .values({ mentorId, title, sourceType: "audio", sourceUrl: null, status: "processing", chunkCount: 0 })
+    .values({ mentorId, title, sourceType: "audio", sourceUrl: null, status: "processing", chunkCount: 0, isAudioRecording: true })
     .returning();
 
   res.status(201).json({ ...doc, chunkCount: 0 });
@@ -455,10 +455,9 @@ router.post("/documents/:id/reprocess-audio", requireAuth, async (req, res): Pro
   const mentor = await getMentorForUser(doc.mentorId, userId);
   if (!mentor) { res.status(403).json({ error: "Forbidden" }); return; }
 
-  // Accept new "audio" docs AND legacy recordings stored as sourceType="text"
-  // with no URL — the footprint of the original audio ingest route.
-  const isAudioDoc = doc.sourceType === "audio" || (doc.sourceType === "text" && !doc.sourceUrl);
-  if (!isAudioDoc) {
+  // Gate on the explicit isAudioRecording flag — set by the audio ingest route
+  // for new recordings, and populated for legacy recordings via post-merge migration.
+  if (!doc.isAudioRecording) {
     res.status(400).json({ error: "Document is not an audio recording" }); return;
   }
 

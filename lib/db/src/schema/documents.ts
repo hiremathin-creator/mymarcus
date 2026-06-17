@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { mentorsTable } from "./mentors";
@@ -12,6 +12,7 @@ export const documentsTable = pgTable("documents", {
   status: text("status").notNull().default("processing").$type<"processing" | "ready" | "failed">(),
   chunkCount: integer("chunk_count").notNull().default(0),
   errorMessage: text("error_message"),
+  isAudioRecording: boolean("is_audio_recording").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

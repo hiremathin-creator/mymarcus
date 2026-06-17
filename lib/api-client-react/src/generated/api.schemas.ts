@@ -83,6 +83,9 @@ export interface Document {
   chunkCount: number;
   /** @nullable */
   errorMessage: string | null;
+  /** Explicit flag set by the audio ingest route. True for all voice memo recordings (both new sourceType="audio" docs and legacy sourceType="text" recordings migrated during post-merge).
+   */
+  isAudioRecording: boolean;
   createdAt: string;
 }
 

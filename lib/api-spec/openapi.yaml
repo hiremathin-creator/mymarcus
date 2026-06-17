@@ -818,6 +818,12 @@ components:
           type: integer
         errorMessage:
           type: ["string", "null"]
+        isAudioRecording:
+          type: boolean
+          description: >
+            Explicit flag set by the audio ingest route. True for all voice
+            memo recordings (both new sourceType="audio" docs and legacy
+            sourceType="text" recordings migrated during post-merge).
         createdAt:
           type: string
           format: date-time
@@ -830,6 +836,7 @@ components:
         - status
         - chunkCount
         - errorMessage
+        - isAudioRecording
         - createdAt
 
     IngestTextBody:

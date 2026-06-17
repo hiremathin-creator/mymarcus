@@ -123,6 +123,11 @@ export const GetMentorRecentActivityResponse = zod.object({
       status: zod.enum(["processing", "ready", "failed"]),
       chunkCount: zod.number(),
       errorMessage: zod.string().nullable(),
+      isAudioRecording: zod
+        .boolean()
+        .describe(
+          'Explicit flag set by the audio ingest route. True for all voice memo recordings (both new sourceType=\"audio\" docs and legacy sourceType=\"text\" recordings migrated during post-merge).\n',
+        ),
       createdAt: zod.coerce.date(),
     }),
   ),
@@ -153,6 +158,11 @@ export const ListDocumentsResponseItem = zod.object({
   status: zod.enum(["processing", "ready", "failed"]),
   chunkCount: zod.number(),
   errorMessage: zod.string().nullable(),
+  isAudioRecording: zod
+    .boolean()
+    .describe(
+      'Explicit flag set by the audio ingest route. True for all voice memo recordings (both new sourceType=\"audio\" docs and legacy sourceType=\"text\" recordings migrated during post-merge).\n',
+    ),
   createdAt: zod.coerce.date(),
 });
 export const ListDocumentsResponse = zod.array(ListDocumentsResponseItem);
