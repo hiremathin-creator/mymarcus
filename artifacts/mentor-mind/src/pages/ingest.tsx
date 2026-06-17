@@ -5,6 +5,7 @@ import {
   useIngestUrl,
   useIngestYoutube,
   getListDocumentsQueryKey,
+  getListFolderAssignmentsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -74,6 +75,7 @@ export default function Ingest() {
   const handleSuccess = (source: string) => {
     if (mentorId) {
       queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId) });
+      queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
     }
     toast({
       title: "Document queued",
@@ -153,6 +155,7 @@ export default function Ingest() {
 
     setBulkRunning(false);
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId) });
+    queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
   };
 
   const doneCount = jobs.filter(j => j.status === "done").length;

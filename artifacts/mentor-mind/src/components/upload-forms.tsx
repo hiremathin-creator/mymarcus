@@ -4,6 +4,7 @@ import {
   useIngestYoutube,
   useIngestTwitter,
   getListDocumentsQueryKey,
+  getListFolderAssignmentsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -130,6 +131,7 @@ export function YouTubeUpload({ onDone }: { onDone: (docIds: number[]) => void }
 
     setRunning(false);
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+    queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
     if (collectedIds.current.length > 0) {
       toast({ title: "Transcripts queued", description: "YouTube videos are being processed." });
       onDone(collectedIds.current);
@@ -229,6 +231,7 @@ export function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }
         if (doc.status === "ready") {
           stopPolling();
           queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+          queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
           toast({ title: "Tweets indexed", description: successMsg });
           setPhase("done");
           onDone([id]);
@@ -237,6 +240,7 @@ export function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }
           setError(doc.errorMessage ?? "Failed to import tweets.");
           setPhase("failed");
           queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+          queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
         }
       } catch { /* ignore poll errors */ }
     }, 3000);
@@ -404,8 +408,10 @@ export function OthersUpload({ onDone }: { onDone: (docIds: number[]) => void })
   const [noteTitle, setNoteTitle] = useState("");
   const [noteContent, setNoteContent] = useState("");
 
-  const invalidate = () =>
+  const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+    queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
+  };
 
   const formatTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
@@ -591,8 +597,10 @@ export function ContentUpload({
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const invalidate = () =>
+  const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+    queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
+  };
 
   const handleTextSubmit = () => {
     if (!textTitle.trim() || textContent.trim().length < 50) return;
