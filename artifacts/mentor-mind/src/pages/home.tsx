@@ -15,7 +15,7 @@ import {
   MessageSquare, CalendarDays, CheckCircle2, XCircle,
   Upload, BookOpen, Newspaper, MoreHorizontal,
   User, Globe, Users, ChevronLeft, Pencil, GripVertical, Download,
-  ChevronDown, ChevronUp,
+  ChevronDown, ChevronUp, RefreshCw,
 } from "lucide-react";
 import {
   DndContext,
@@ -833,10 +833,38 @@ function TwitterDocExpanded({ doc, onDeleted }: { doc: DocItem; onDeleted: () =>
 
 // --- YOUTUBE DOC CARD ---
 function YoutubeDocCard({ doc }: { doc: DocItem }) {
+  const queryClient = useQueryClient();
+  const { mentorId } = useWorkspace();
   const [downloading, setDownloading] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [transcript, setTranscript] = useState<string | null>(null);
   const [loadingTranscript, setLoadingTranscript] = useState(false);
+  const [reprocessing, setReprocessing] = useState(false);
+
+  // Poll the documents list every 5 s while this card triggered a re-process
+  // and the doc is still in "processing" state. Stop once it's ready/failed.
+  useEffect(() => {
+    if (!reprocessing || doc.status !== "processing") {
+      if (reprocessing && doc.status !== "processing") setReprocessing(false);
+      return;
+    }
+    const timer = setInterval(() => {
+      queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [reprocessing, doc.status, queryClient, mentorId]);
+
+  const handleReprocess = async () => {
+    setReprocessing(true);
+    setExpanded(false);
+    setTranscript(null);
+    try {
+      await fetch(`/api/documents/${doc.id}/reprocess`, { method: "POST" });
+      queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+    } catch {
+      setReprocessing(false);
+    }
+  };
 
   const loadChunks = async (): Promise<string> => {
     if (transcript !== null) return transcript;
@@ -950,6 +978,13 @@ ${paragraphs}
               ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
               : <Download className="h-3.5 w-3.5" />}
             Download notes
+          </button>
+          <button
+            onClick={handleReprocess}
+            title="Re-fetch transcript with real speaker names"
+            className="flex items-center justify-center gap-1.5 px-3 py-2.5 text-[12px] font-sans text-muted-foreground hover:text-amber-500 hover:bg-amber-500/5 transition-colors"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
           </button>
         </div>
       )}

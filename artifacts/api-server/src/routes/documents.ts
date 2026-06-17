@@ -465,6 +465,68 @@ router.get("/documents/:id/chunks", requireAuth, async (req, res): Promise<void>
   res.json({ chunks });
 });
 
+router.post("/documents/:id/reprocess", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
+  const id = parseInt(req.params.id as string, 10);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid document id" }); return; }
+
+  const [doc] = await db.select().from(documentsTable).where(eq(documentsTable.id, id));
+  if (!doc) { res.status(404).json({ error: "Document not found" }); return; }
+
+  const mentor = await getMentorForUser(doc.mentorId, userId);
+  if (!mentor) { res.status(403).json({ error: "Forbidden" }); return; }
+
+  if (doc.sourceType !== "youtube" || !doc.sourceUrl) {
+    res.status(400).json({ error: "Document is not a reprocessable YouTube video" }); return;
+  }
+
+  // Mark as processing immediately so the UI reflects the change
+  await db.update(documentsTable).set({ status: "processing" }).where(eq(documentsTable.id, id));
+  res.status(202).json({ status: "processing" });
+
+  (async () => {
+    try {
+      // Delete existing chunks so we don't accumulate duplicates
+      await db.delete(documentChunksTable).where(eq(documentChunksTable.documentId, id));
+
+      const { content, title: realTitle, channelName } = await scrapeYoutube(doc.sourceUrl!);
+
+      await db.update(documentsTable).set({ title: realTitle.slice(0, 120) }).where(eq(documentsTable.id, id));
+
+      const { openai } = await import("@workspace/integrations-openai-ai-server");
+      const diarization = await openai.chat.completions.create({
+        model: "gpt-5-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are a conversation transcript formatter. You will be given a raw YouTube transcript and metadata about the video.
+
+Video title: "${realTitle}"${channelName ? `\nChannel: "${channelName}"` : ""}
+
+Using the video title and channel name, identify speakers by their REAL names wherever possible:
+- Extract names directly from the title (e.g. "Elon Musk on Lex Fridman Podcast" → speakers are "Elon Musk" and "Lex Fridman")
+- If the channel is a known show or podcast, its host is likely one of the speakers
+- For solo talks, lectures, or presentations use the presenter's name if identifiable
+- When real names cannot be determined, use "Host" and "Guest" — never "Speaker 1" / "Speaker 2"
+
+Format each turn as:
+Name: [their words]
+
+Preserve the complete transcript content. Return only the formatted transcript, no other commentary.`,
+          },
+          { role: "user", content },
+        ],
+      });
+      const diarized = diarization.choices[0]?.message?.content?.trim() ?? content;
+
+      await processAndChunkDocument(id, doc.mentorId, `${realTitle}\n\n${diarized}`);
+    } catch (err) {
+      logger.error({ err, documentId: id }, "Failed to reprocess YouTube transcript");
+      await db.update(documentsTable).set({ status: "failed", errorMessage: String(err) }).where(eq(documentsTable.id, id));
+    }
+  })();
+});
+
 router.delete("/documents/:id", requireAuth, async (req, res): Promise<void> => {
   const userId = (req as unknown as AuthedRequest).userId;
   const params = DeleteDocumentParams.safeParse(req.params);
