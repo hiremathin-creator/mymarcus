@@ -419,18 +419,37 @@ function PeopleHubView({
             All uploaded content
           </p>
           <div className="space-y-1.5">
-            {allDocs.map(doc => (
-              <div key={doc.id} className="flex items-center gap-3 px-3 py-2.5 bg-card/40 border border-border/30 rounded-lg">
-                <span className="text-muted-foreground/60 shrink-0">
-                  {doc.sourceType === "youtube" ? <Youtube className="h-3.5 w-3.5" /> :
-                   doc.sourceType === "url" ? <Globe className="h-3.5 w-3.5" /> :
-                   doc.sourceType === "twitter" ? <TwitterXIcon className="h-3.5 w-3.5" /> :
-                   <FileText className="h-3.5 w-3.5" />}
-                </span>
-                <span className="flex-1 min-w-0 text-sm font-sans text-foreground/90 truncate">{doc.title}</span>
-                {getStatusIcon(doc.status)}
-              </div>
-            ))}
+            {allDocs.map(doc => {
+              const assignedFolderIds = docFolderMap[doc.id] ?? [];
+              const assignedFolders = assignedFolderIds
+                .map(fid => folders.find(f => f.id === fid))
+                .filter((f): f is { id: string; name: string } => f !== undefined);
+              return (
+                <div key={doc.id} className="flex items-center gap-3 px-3 py-2.5 bg-card/40 border border-border/30 rounded-lg">
+                  <span className="text-muted-foreground/60 shrink-0">
+                    {doc.sourceType === "youtube" ? <Youtube className="h-3.5 w-3.5" /> :
+                     doc.sourceType === "url" ? <Globe className="h-3.5 w-3.5" /> :
+                     doc.sourceType === "twitter" ? <TwitterXIcon className="h-3.5 w-3.5" /> :
+                     <FileText className="h-3.5 w-3.5" />}
+                  </span>
+                  <span className="flex-1 min-w-0 text-sm font-sans text-foreground/90 truncate">{doc.title}</span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {assignedFolders.map(f => (
+                      <button
+                        key={f.id}
+                        onClick={() => onFolderClick(f.id)}
+                        className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 hover:bg-primary/20 border border-primary/20 hover:border-primary/40 transition-colors text-[10px] font-sans text-primary/70 hover:text-primary"
+                        title={`View ${f.name}`}
+                      >
+                        <User className="h-2.5 w-2.5" />
+                        {f.name}
+                      </button>
+                    ))}
+                  </div>
+                  {getStatusIcon(doc.status)}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
