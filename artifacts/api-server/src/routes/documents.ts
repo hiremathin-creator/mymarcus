@@ -412,15 +412,18 @@ router.post("/mentors/:id/ingest/audio", requireAuth, upload.single("audio"), as
         messages: [
           {
             role: "system",
-            content: `You are a conversation transcript formatter. Given a raw transcript, identify distinct speakers by analyzing turn-taking, topic shifts, and speech patterns. Format the output as:
+            content: `You are a conversation transcript formatter. You will be given a raw audio transcript and the recording title.
 
-Speaker 1: [their words]
-Speaker 2: [their words]
-Speaker 1: [their words]
-...
+Recording title: "${title}"
 
-If there is only one speaker, format as:
-Speaker 1: [their words]
+Using the recording title, identify speakers by their REAL names wherever possible:
+- Extract names directly from the title (e.g. "Interview with Sam Altman" → speakers are "Sam Altman" and the interviewer)
+- For interviews, the second speaker is the interviewer — use their name if present in the title
+- For solo recordings, lectures, or monologues, use the presenter's name if identifiable from the title
+- When real names cannot be determined, use "Interviewer" and "Speaker" — never "Speaker 1" / "Speaker 2"
+
+Format each turn as:
+Name: [their words]
 
 Preserve the complete transcript content. Return only the formatted transcript, no other commentary.`,
           },
