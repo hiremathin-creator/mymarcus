@@ -1,42 +1,44 @@
 ---
-name: TanStack Query Clerk gate pattern
-description: How to prevent 401 race conditions when queries fire before Clerk auth is ready; generated hook query option quirk.
+name: TanStack Query + Clerk auth pattern
+description: How to handle Clerk JWT expiry and 401 races without gating queries on isSignedIn.
 ---
 
-## The Problem
-When a React component mounts, TanStack Query fires immediately. If Clerk hasn't
-initialized yet (isLoaded=false), the request goes out without a session cookie
-and gets a 401. TanStack Query marks the query as errored and retries with
-exponential backoff (1s, 2s, 4s delays). During this window, data is empty and
-components show blank/empty state.
+## DON'T gate with `enabled: isLoaded && !!isSignedIn`
 
-## The Fix
-Gate every authenticated query with Clerk's `isLoaded && !!isSignedIn`:
+Adding `useAuth()` to shared hooks (like `useDocumentFolders`) to gate queries causes:
+1. Hook count changes when `useAuth` is added/removed → HMR triggers React hook-order violations → component crashes
+2. During the crash, Clerk can't silently refresh its 60-second JWT
+3. JWT expires → all requests return 401 → TanStack Query enters error state
+4. `isSignedIn` may stay `false`/`undefined` in edge cases, permanently blocking queries
 
+**Web auth is cookie-based**: `customFetch` in `lib/api-client-react` only adds Bearer headers when `_authTokenGetter` is set — which it never is for web. Cookies go automatically; no client-side gating needed.
+
+## Correct pattern — fire unconditionally + auto-recover
+
+**1. Exponential retryDelay in QueryClient (App.tsx):**
 ```ts
-import { useAuth } from "@clerk/react";
-import { useListFolderAssignments, getListFolderAssignmentsQueryKey } from "@workspace/api-client-react";
-
-const { isLoaded, isSignedIn } = useAuth();
-const queryKey = getListFolderAssignmentsQueryKey();
-const { data, isLoading } = useListFolderAssignments({
-  query: { queryKey, enabled: isLoaded && !!isSignedIn },
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 10000),
+    },
+  },
 });
 ```
+Gives Clerk 1–4s to silently refresh before each retry.
 
-**Why:** This prevents the initial 401 race entirely. Clerk restores session from
-localStorage in <100ms, so the query fires almost immediately but only once auth
-is confirmed.
+**2. ClerkQueryClientCacheInvalidator in App.tsx** — subscribes to Clerk auth events; when the user is still signed in and an event fires (silent token refresh), refetches all errored queries:
+```ts
+} else if (userId) {
+  void qc.refetchQueries({ predicate: (q) => q.state.status === "error" });
+}
+```
 
-## Generated Hook Quirk
-Orval-generated hooks using TanStack Query v5 require `queryKey` in the `query`
-options object even when passing `enabled`. Omitting it gives:
-> Property 'queryKey' is missing in type '{ enabled: boolean; }' but required in type 'UseQueryOptions<...'
-
-Always include `queryKey: getSomeQueryKey(args)` alongside `enabled`.
+**3. Generated hooks require `queryKey` in the `query` options (TanStack v5):**
+```ts
+useListFolderAssignments({ query: { queryKey } })  // queryKey required even without enabled
+```
 
 ## Self-Contained Components
-For components that display auth-gated data, move the data-fetching hooks inside
-the component rather than passing data as props from a parent. This eliminates
-prop-drilling timing issues and ensures the component always has fresh data with
-correct loading states. Add a skeleton/spinner while `isLoading` is true.
+Move data-fetching hooks inside the component rather than passing data as props.
+Eliminates prop-drilling timing issues and ensures fresh loading states.
