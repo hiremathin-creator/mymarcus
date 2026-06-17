@@ -196,7 +196,7 @@ router.post("/mentors/:id/ingest/youtube", requireAuth, async (req, res): Promis
 
       const { openai } = await import("@workspace/integrations-openai-ai-server");
       const diarization = await openai.chat.completions.create({
-        model: "gpt-4o-mini",
+        model: "gpt-5-mini",
         messages: [
           {
             role: "system",
@@ -408,7 +408,7 @@ router.post("/mentors/:id/ingest/audio", requireAuth, upload.single("audio"), as
       if (!transcription || !transcription.trim()) throw new Error("No speech detected in the recording");
 
       const diarization = await openai.chat.completions.create({
-        model: "gpt-4o-mini",
+        model: "gpt-5-mini",
         messages: [
           {
             role: "system",
