@@ -26,7 +26,7 @@
  */
 
 import { db, documentsTable } from "@workspace/db";
-import { eq, and, isNull, or, like, ne } from "drizzle-orm";
+import { eq, and, isNull, or, like } from "drizzle-orm";
 
 async function main() {
   // ── Pass 1: legacy text docs ──────────────────────────────────────────────
@@ -80,7 +80,10 @@ async function main() {
     .where(
       and(
         eq(documentsTable.sourceType, "audio"),
-        ne(documentsTable.isAudioRecording, true),
+        or(
+          eq(documentsTable.isAudioRecording, false),
+          isNull(documentsTable.isAudioRecording),
+        ),
       ),
     );
 
