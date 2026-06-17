@@ -13,7 +13,7 @@ import {
   ArrowRight, FileText, Youtube, Loader2, Trash2,
   MessageSquare, CalendarDays, CheckCircle2, XCircle,
   Upload, BookOpen, Newspaper, MoreHorizontal,
-  User, Globe, Users, ChevronLeft, Pencil, GripVertical,
+  User, Globe, Users, ChevronLeft, Pencil, GripVertical, Download,
 } from "lucide-react";
 import {
   DndContext,
@@ -649,7 +649,9 @@ function PersonDetailView({
               ) : (
                 <div className="space-y-2">
                   {catDocs.map(doc =>
-                    cat.id === "twitter" ? (
+                    cat.id === "youtube" ? (
+                      <YoutubeDocCard key={doc.id} doc={doc} />
+                    ) : cat.id === "twitter" ? (
                       <TwitterDocExpanded key={doc.id} doc={doc} onDeleted={() => {}} />
                     ) : (
                       <div
@@ -822,6 +824,87 @@ function TwitterDocExpanded({ doc, onDeleted }: { doc: DocItem; onDeleted: () =>
           Indexing failed. Delete and try again.
         </p>
       )}
+    </div>
+  );
+}
+
+// --- YOUTUBE DOC CARD ---
+function YoutubeDocCard({ doc }: { doc: DocItem }) {
+  const [downloading, setDownloading] = useState(false);
+
+  const handleDownload = async () => {
+    setDownloading(true);
+    try {
+      const res = await fetch(`/api/documents/${doc.id}/chunks`);
+      const data = await res.json() as { chunks: { content: string; chunkIndex: number }[] };
+      const sorted = [...data.chunks].sort((a, b) => a.chunkIndex - b.chunkIndex);
+      const transcript = sorted.map(c => c.content).join("\n\n");
+      const header = [
+        `# ${doc.title}`,
+        ``,
+        `Source: ${doc.url ?? "YouTube"}`,
+        `Downloaded: ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}`,
+        ``,
+        `---`,
+        ``,
+      ].join("\n");
+      const blob = new Blob([header + transcript], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${doc.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()}-transcript.md`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      // silently ignore download errors
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-3 px-4 py-3 bg-card/40 border border-border/30 rounded-lg hover:bg-card/60 transition-colors">
+      <Youtube className="h-5 w-5 text-red-400 shrink-0" />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
+        {doc.url && (
+          <a
+            href={doc.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[11px] font-sans text-muted-foreground/60 hover:text-primary truncate block mt-0.5"
+          >
+            {doc.url}
+          </a>
+        )}
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        {getStatusIcon(doc.status)}
+        {doc.status === "ready" && (
+          <>
+            <span className="text-[10px] font-sans text-emerald-500">Indexed</span>
+            <button
+              onClick={handleDownload}
+              disabled={downloading}
+              title="Download transcript as Markdown notes"
+              className="flex items-center gap-1.5 text-[11px] font-sans text-muted-foreground hover:text-primary px-2 py-1 rounded-md hover:bg-primary/5 transition-colors disabled:opacity-50"
+            >
+              {downloading
+                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                : <Download className="h-3.5 w-3.5" />}
+              <span>Notes</span>
+            </button>
+          </>
+        )}
+        {doc.status === "processing" && (
+          <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>
+        )}
+        {doc.status === "failed" && (
+          <span className="text-[10px] font-sans text-destructive">Failed</span>
+        )}
+      </div>
     </div>
   );
 }
