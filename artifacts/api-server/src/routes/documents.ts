@@ -186,7 +186,7 @@ router.post("/mentors/:id/ingest/youtube", requireAuth, async (req, res): Promis
 
   (async () => {
     try {
-      const { content, title: realTitle } = await scrapeYoutube(parsed.data.url);
+      const { content, title: realTitle, channelName } = await scrapeYoutube(parsed.data.url);
 
       // Backfill the document with the real YouTube video title
       await db
@@ -200,15 +200,18 @@ router.post("/mentors/:id/ingest/youtube", requireAuth, async (req, res): Promis
         messages: [
           {
             role: "system",
-            content: `You are a conversation transcript formatter. Given a raw transcript, identify distinct speakers by analyzing turn-taking, topic shifts, and speech patterns. Format the output as:
+            content: `You are a conversation transcript formatter. You will be given a raw YouTube transcript and metadata about the video.
 
-Speaker 1: [their words]
-Speaker 2: [their words]
-Speaker 1: [their words]
-...
+Video title: "${realTitle}"${channelName ? `\nChannel: "${channelName}"` : ""}
 
-If there is only one speaker, format as:
-Speaker 1: [their words]
+Using the video title and channel name, identify speakers by their REAL names wherever possible:
+- Extract names directly from the title (e.g. "Elon Musk on Lex Fridman Podcast" → speakers are "Elon Musk" and "Lex Fridman")
+- If the channel is a known show or podcast, its host is likely one of the speakers
+- For solo talks, lectures, or presentations use the presenter's name if identifiable
+- When real names cannot be determined, use "Host" and "Guest" — never "Speaker 1" / "Speaker 2"
+
+Format each turn as:
+Name: [their words]
 
 Preserve the complete transcript content. Return only the formatted transcript, no other commentary.`,
           },

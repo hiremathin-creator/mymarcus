@@ -214,7 +214,7 @@ export async function scrapeTwitterUrls(urls: string[]): Promise<string> {
   return `${label} tweets\n\n${tweets.join("\n")}`;
 }
 
-export async function scrapeYoutube(url: string): Promise<{ title: string; content: string }> {
+export async function scrapeYoutube(url: string): Promise<{ title: string; channelName: string; content: string }> {
   const { YoutubeTranscript } = await import("youtube-transcript");
 
   const videoIdMatch = url.match(/(?:v=|youtu\.be\/|\/embed\/|\/shorts\/)([a-zA-Z0-9_-]{11})/);
@@ -224,15 +224,17 @@ export async function scrapeYoutube(url: string): Promise<{ title: string; conte
 
   const videoId = videoIdMatch[1];
 
-  // Fetch the real video title via YouTube's public oEmbed endpoint (no API key required)
+  // Fetch the real video title and channel name via YouTube's public oEmbed endpoint (no API key required)
   let title = "YouTube Video";
+  let channelName = "";
   try {
     const oembedRes = await fetch(
       `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`,
     );
     if (oembedRes.ok) {
-      const oembed = await oembedRes.json() as { title?: string };
+      const oembed = await oembedRes.json() as { title?: string; author_name?: string };
       if (oembed.title) title = oembed.title;
+      if (oembed.author_name) channelName = oembed.author_name;
     }
   } catch {
     // non-fatal — fall back to generic title
@@ -245,5 +247,5 @@ export async function scrapeYoutube(url: string): Promise<{ title: string; conte
   }
 
   const content = transcriptItems.map((item) => item.text).join(" ");
-  return { title, content };
+  return { title, channelName, content };
 }
