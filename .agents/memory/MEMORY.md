@@ -1,2 +1,3 @@
 - [Twitter API bearer token](twitter-bearer-token.md) — correct form is the RAW URL-encoded string (with %2B, %3D); decoded gives 401. Test with raw first.
 - [Clerk auth integration](clerk-auth-integration.md) — key quirks: clerkClient is an instance (not factory), AuthedRequest type, broken pnpm symlinks after restart.
+- [TanStack Query Clerk gate pattern](tanstack-clerk-gate.md) — gate queries with enabled: isLoaded && !!isSignedIn to prevent 401 race on cold load; generated hooks require queryKey in query options.

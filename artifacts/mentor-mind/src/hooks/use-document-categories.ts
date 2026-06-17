@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@clerk/react";
 import {
   useListFolderAssignments,
   getListFolderAssignmentsQueryKey,
@@ -7,7 +8,11 @@ import {
 
 export function useDocumentCategories() {
   const queryClient = useQueryClient();
-  const { data: assignments = [] } = useListFolderAssignments();
+  const { isLoaded, isSignedIn } = useAuth();
+  const queryKey = getListFolderAssignmentsQueryKey();
+  const { data: assignments = [], isLoading } = useListFolderAssignments({
+    query: { queryKey, enabled: isLoaded && !!isSignedIn },
+  });
 
   const map: Record<number, string> = {};
   for (const a of assignments) {
@@ -25,5 +30,5 @@ export function useDocumentCategories() {
 
   const getCategoryForDoc = (docId: number): string | undefined => map[docId];
 
-  return { map, saveCategory, getCategoryForDoc };
+  return { map, saveCategory, getCategoryForDoc, isLoading };
 }

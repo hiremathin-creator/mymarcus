@@ -398,22 +398,31 @@ function PeopleHubView({
 
 // --- PERSON CATEGORY VIEW (4 cards for a specific person) ---
 function PersonDetailView({
+  folderId,
   folderName,
-  folderDocs,
-  categoryMap,
   initialCat,
   onBack,
   onAddContent,
   onCatChange,
 }: {
+  folderId: string;
   folderName: string;
-  folderDocs: DocItem[];
-  categoryMap: Record<number, string>;
   initialCat: Category | null;
   onBack: () => void;
   onAddContent: (cat: Category) => void;
   onCatChange: (cat: Category) => void;
 }) {
+  const { getDocIdsForFolder, isLoading: foldersLoading } = useDocumentFolders();
+  const { map: categoryMap, isLoading: categoriesLoading } = useDocumentCategories();
+  const { mentorId } = useWorkspace();
+  const { data: documents, isLoading: docsLoading } = useListDocuments(mentorId ?? 0, {
+    query: { queryKey: getListDocumentsQueryKey(mentorId ?? 0), enabled: !!mentorId },
+  });
+
+  const isLoading = foldersLoading || categoriesLoading || docsLoading;
+  const folderDocIds = getDocIdsForFolder(folderId);
+  const folderDocs = (documents ?? []).filter(d => folderDocIds.has(d.id)) as DocItem[];
+
   // Infer category from stored value first, then fall back to sourceType
   const effectiveCat = (doc: DocItem): Category => {
     const stored = categoryMap[doc.id] as Category | undefined;
@@ -439,6 +448,32 @@ function PersonDetailView({
     setActiveTab(cat);
     onCatChange(cat);
   };
+
+  if (isLoading) {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className="max-w-4xl mx-auto w-full px-4 pb-12"
+      >
+        <div className="flex items-center gap-2 mb-5">
+          <Skeleton className="h-4 w-14" />
+          <Skeleton className="h-3 w-3 rounded-full" />
+          <Skeleton className="h-4 w-28" />
+        </div>
+        <div className="flex items-center justify-between mb-4">
+          <Skeleton className="h-8 w-44" />
+          <Skeleton className="h-8 w-28 rounded-md" />
+        </div>
+        <div className="flex gap-2 mb-4">
+          {[0,1,2,3,4].map(i => <Skeleton key={i} className="h-8 w-20 rounded-lg" />)}
+        </div>
+        <div className="space-y-2">
+          {[0,1,2].map(i => <Skeleton key={i} className="h-16 w-full rounded-lg" />)}
+        </div>
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div
@@ -769,8 +804,8 @@ export default function Home() {
   const { open: openWizard } = useAddPersonWizard();
 
   const { folders, isLoading: foldersLoading, renameFolder, deleteFolder } = useFolders();
-  const { map: docFolderMap, assignToFolder, getDocIdsForFolder, removeFolderAssignments } = useDocumentFolders();
-  const { map: categoryMap, saveCategory } = useDocumentCategories();
+  const { map: docFolderMap, assignToFolder, removeFolderAssignments } = useDocumentFolders();
+  const { saveCategory } = useDocumentCategories();
 
   const params = new URLSearchParams(search);
   const viewParam = params.get("view");
@@ -844,9 +879,6 @@ export default function Home() {
   const dialogOpen = openCategory !== null || pendingDocIds !== null;
   const activeUploadCat = UPLOAD_CATEGORIES.find(c => c.id === openCategory);
 
-  // Docs assigned to the active folder
-  const folderDocIds = activeFolderId ? getDocIdsForFolder(activeFolderId) : new Set<number>();
-  const folderDocs = (documents ?? []).filter(d => folderDocIds.has(d.id)) as DocItem[];
 
   if (workspaceLoading || !mentorId) {
     return (
@@ -917,9 +949,8 @@ export default function Home() {
           // Person detail: tabbed view (tabs replace old 2-level card→list nav)
           <PersonDetailView
             key={`person-${activeFolderId}`}
-            folderName={activeFolder?.name ?? ""}
-            folderDocs={folderDocs}
-            categoryMap={categoryMap}
+            folderId={activeFolderId!}
+            folderName={activeFolder?.name ?? activeFolderId ?? ""}
             initialCat={activeCat}
             onBack={() => setLocation("/?view=people")}
             onAddContent={(cat) => setOpenCategory(cat)}
