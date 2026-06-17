@@ -15,7 +15,7 @@ import {
   MessageSquare, CalendarDays, CheckCircle2, XCircle,
   Upload, BookOpen, Newspaper, MoreHorizontal,
   User, Globe, Users, ChevronLeft, Pencil, GripVertical, Download,
-  ChevronDown, ChevronUp, RefreshCw,
+  ChevronDown, ChevronUp, RefreshCw, Mic,
 } from "lucide-react";
 import {
   DndContext,
@@ -657,6 +657,8 @@ function PersonDetailView({
                       <YoutubeDocCard key={doc.id} doc={doc} />
                     ) : cat.id === "twitter" ? (
                       <TwitterDocExpanded key={doc.id} doc={doc} onDeleted={() => {}} />
+                    ) : doc.sourceType === "audio" ? (
+                      <AudioDocCard key={doc.id} doc={doc} />
                     ) : (
                       <div
                         key={doc.id}
@@ -1009,6 +1011,64 @@ ${paragraphs}
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// --- AUDIO DOC CARD ---
+function AudioDocCard({ doc }: { doc: DocItem }) {
+  const queryClient = useQueryClient();
+  const { mentorId } = useWorkspace();
+  const [reprocessing, setReprocessing] = useState(false);
+
+  // Poll every 5 s while this card triggered a re-process and doc is still processing
+  useEffect(() => {
+    if (!reprocessing || doc.status !== "processing") {
+      if (reprocessing && doc.status !== "processing") setReprocessing(false);
+      return;
+    }
+    const timer = setInterval(() => {
+      queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [reprocessing, doc.status, queryClient, mentorId]);
+
+  const handleReprocess = async () => {
+    setReprocessing(true);
+    try {
+      const res = await fetch(`/api/documents/${doc.id}/reprocess-audio`, { method: "POST" });
+      if (!res.ok) throw new Error("Request failed");
+      queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+    } catch {
+      setReprocessing(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-border/40 bg-card/50 overflow-hidden shadow-sm">
+      <div className="flex items-center gap-3 px-4 py-3">
+        <div className="shrink-0 h-8 w-8 rounded-lg bg-violet-500/10 flex items-center justify-center">
+          <Mic className="h-4 w-4 text-violet-500" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold font-sans text-foreground truncate">{doc.title}</p>
+          <div className="mt-1 flex items-center gap-1.5">
+            {getStatusIcon(doc.status)}
+            {doc.status === "ready" && <span className="text-[10px] font-sans text-emerald-500">Indexed</span>}
+            {doc.status === "processing" && <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>}
+            {doc.status === "failed" && <span className="text-[10px] font-sans text-destructive">Failed to index</span>}
+          </div>
+        </div>
+        {doc.status === "ready" && (
+          <button
+            onClick={handleReprocess}
+            title="Re-diarize transcript with real speaker names"
+            className="shrink-0 flex items-center justify-center h-8 w-8 rounded-lg text-muted-foreground hover:text-amber-500 hover:bg-amber-500/10 transition-colors"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

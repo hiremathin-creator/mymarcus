@@ -60,6 +60,7 @@ export const DocumentSourceType = {
   url: "url",
   youtube: "youtube",
   twitter: "twitter",
+  audio: "audio",
 } as const;
 
 export type DocumentStatus =

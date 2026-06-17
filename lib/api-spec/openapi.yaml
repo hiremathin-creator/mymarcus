@@ -773,7 +773,7 @@ components:
           type: string
         sourceType:
           type: string
-          enum: [text, url, youtube, twitter]
+          enum: [text, url, youtube, twitter, audio]
         sourceUrl:
           type: ["string", "null"]
         status:

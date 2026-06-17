@@ -388,7 +388,7 @@ router.post("/mentors/:id/ingest/audio", requireAuth, upload.single("audio"), as
 
   const [doc] = await db
     .insert(documentsTable)
-    .values({ mentorId, title, sourceType: "text", sourceUrl: null, status: "processing", chunkCount: 0 })
+    .values({ mentorId, title, sourceType: "audio", sourceUrl: null, status: "processing", chunkCount: 0 })
     .returning();
 
   res.status(201).json({ ...doc, chunkCount: 0 });
@@ -440,6 +440,74 @@ Preserve the complete transcript content. Return only the formatted transcript, 
         .update(documentsTable)
         .set({ status: "failed", errorMessage: String(err) })
         .where(eq(documentsTable.id, doc.id));
+    }
+  })();
+});
+
+router.post("/documents/:id/reprocess-audio", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
+  const id = parseInt(req.params.id as string, 10);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid document id" }); return; }
+
+  const [doc] = await db.select().from(documentsTable).where(eq(documentsTable.id, id));
+  if (!doc) { res.status(404).json({ error: "Document not found" }); return; }
+
+  const mentor = await getMentorForUser(doc.mentorId, userId);
+  if (!mentor) { res.status(403).json({ error: "Forbidden" }); return; }
+
+  if (doc.sourceType !== "audio") {
+    res.status(400).json({ error: "Document is not an audio recording" }); return;
+  }
+
+  // Mark as processing immediately so the UI reflects the change
+  await db.update(documentsTable).set({ status: "processing" }).where(eq(documentsTable.id, id));
+  res.status(202).json({ status: "processing" });
+
+  (async () => {
+    try {
+      // Retrieve stored chunk text to use as the transcription input for re-diarization
+      const chunks = await db
+        .select({ content: documentChunksTable.content, chunkIndex: documentChunksTable.chunkIndex })
+        .from(documentChunksTable)
+        .where(eq(documentChunksTable.documentId, id))
+        .orderBy(documentChunksTable.chunkIndex);
+
+      const storedText = chunks.map(c => c.content).join("\n\n");
+      if (!storedText.trim()) throw new Error("No stored content to re-diarize");
+
+      // Delete existing chunks before re-storing
+      await db.delete(documentChunksTable).where(eq(documentChunksTable.documentId, id));
+
+      const { openai } = await import("@workspace/integrations-openai-ai-server");
+      const diarization = await openai.chat.completions.create({
+        model: "gpt-5-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are a conversation transcript formatter. You will be given a raw audio transcript and the recording title.
+
+Recording title: "${doc.title}"
+
+Using the recording title, identify speakers by their REAL names wherever possible:
+- Extract names directly from the title (e.g. "Interview with Sam Altman" → speakers are "Sam Altman" and the interviewer)
+- For interviews, the second speaker is the interviewer — use their name if present in the title
+- For solo recordings, lectures, or monologues, use the presenter's name if identifiable from the title
+- When real names cannot be determined, use "Interviewer" and "Speaker" — never "Speaker 1" / "Speaker 2"
+
+Format each turn as:
+Name: [their words]
+
+Preserve the complete transcript content. Return only the formatted transcript, no other commentary.`,
+          },
+          { role: "user", content: storedText },
+        ],
+      });
+
+      const reDiarized = diarization.choices[0]?.message?.content?.trim() ?? storedText;
+      await processAndChunkDocument(id, doc.mentorId, `${doc.title}\n\n${reDiarized}`);
+    } catch (err) {
+      logger.error({ err, documentId: id }, "Failed to reprocess audio transcript");
+      await db.update(documentsTable).set({ status: "failed", errorMessage: String(err) }).where(eq(documentsTable.id, id));
     }
   })();
 });

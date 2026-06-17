@@ -7,7 +7,7 @@ export const documentsTable = pgTable("documents", {
   id: serial("id").primaryKey(),
   mentorId: integer("mentor_id").notNull().references(() => mentorsTable.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
-  sourceType: text("source_type").notNull().$type<"text" | "url" | "youtube" | "twitter">(),
+  sourceType: text("source_type").notNull().$type<"text" | "url" | "youtube" | "twitter" | "audio">(),
   sourceUrl: text("source_url"),
   status: text("status").notNull().default("processing").$type<"processing" | "ready" | "failed">(),
   chunkCount: integer("chunk_count").notNull().default(0),
