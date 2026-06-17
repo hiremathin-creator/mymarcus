@@ -901,11 +901,11 @@ export default function Home() {
 
       {/* Routed content area */}
       <AnimatePresence mode="wait">
-        {inPeopleView && activeFolder ? (
+        {inPeopleView && activeFolderId ? (
           // Person detail: tabbed view (tabs replace old 2-level card→list nav)
           <PersonDetailView
             key={`person-${activeFolderId}`}
-            folderName={activeFolder.name}
+            folderName={activeFolder?.name ?? ""}
             folderDocs={folderDocs}
             categoryMap={categoryMap}
             initialCat={activeCat}
