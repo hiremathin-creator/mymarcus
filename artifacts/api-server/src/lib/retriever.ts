@@ -12,10 +12,17 @@ export interface RetrievedChunk {
 // Reciprocal Rank Fusion constant (60 is the standard default).
 const RRF_K = 60;
 
+async function getEmbeddingClient() {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error("OPENAI_API_KEY is not set");
+  const { default: OpenAI } = await import("openai");
+  return new OpenAI({ apiKey });
+}
+
 async function getQueryEmbedding(query: string): Promise<number[] | null> {
   try {
-    const { openai } = await import("@workspace/integrations-openai-ai-server");
-    const response = await openai.embeddings.create({
+    const client = await getEmbeddingClient();
+    const response = await client.embeddings.create({
       model: "text-embedding-3-small",
       input: query,
     });

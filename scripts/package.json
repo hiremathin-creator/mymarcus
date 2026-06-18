@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@workspace/db": "workspace:*",
-    "@workspace/integrations-openai-ai-server": "workspace:*"
+    "openai": "^6.37.0"
   },
   "devDependencies": {
     "@types/node": "catalog:",

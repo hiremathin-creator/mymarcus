@@ -6,13 +6,20 @@ import { logger } from "./logger";
 const EMBEDDING_MODEL = "text-embedding-3-small";
 const EMBEDDING_BATCH_SIZE = 100;
 
+async function getEmbeddingClient() {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error("OPENAI_API_KEY is not set");
+  const { default: OpenAI } = await import("openai");
+  return new OpenAI({ apiKey });
+}
+
 async function generateEmbeddings(texts: string[]): Promise<(number[] | null)[]> {
   try {
-    const { openai } = await import("@workspace/integrations-openai-ai-server");
+    const client = await getEmbeddingClient();
     const results: (number[] | null)[] = [];
     for (let i = 0; i < texts.length; i += EMBEDDING_BATCH_SIZE) {
       const batch = texts.slice(i, i + EMBEDDING_BATCH_SIZE);
-      const response = await openai.embeddings.create({
+      const response = await client.embeddings.create({
         model: EMBEDDING_MODEL,
         input: batch,
       });

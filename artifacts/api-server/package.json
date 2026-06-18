@@ -16,6 +16,7 @@
     "@workspace/api-zod": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/integrations-openai-ai-server": "workspace:*",
+    "openai": "^6.37.0",
     "agent-twitter-client": "^0.0.18",
     "cheerio": "^1.2.0",
     "cookie-parser": "^1.4.7",
