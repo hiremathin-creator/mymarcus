@@ -34,6 +34,71 @@ async function getMentorForUser(mentorId: number, userId: string) {
   return mentor;
 }
 
+// Split a transcript into segments of at most `maxChars` characters,
+// breaking only at newline boundaries so we never cut mid-sentence.
+function splitTranscriptIntoSegments(text: string, maxChars = 15000): string[] {
+  if (text.length <= maxChars) return [text];
+  const segments: string[] = [];
+  const lines = text.split("\n");
+  let current = "";
+  for (const line of lines) {
+    const added = current ? `\n${line}` : line;
+    if (current.length + added.length > maxChars && current.length > 0) {
+      segments.push(current);
+      current = line;
+    } else {
+      current += added;
+    }
+  }
+  if (current.trim()) segments.push(current);
+  return segments;
+}
+
+// Diarize a YouTube transcript in batches so long videos (1h+) never time out.
+// Each segment is sent as a separate OpenAI call with the same system prompt.
+async function diarizeInBatches(
+  content: string,
+  realTitle: string,
+  channelName: string | undefined,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  openai: any
+): Promise<string> {
+  const systemPrompt = `You are a conversation transcript formatter. You will be given a raw YouTube transcript segment and metadata about the video.
+
+Video title: "${realTitle}"${channelName ? `\nChannel: "${channelName}"` : ""}
+
+Using the video title and channel name, identify speakers by their REAL names wherever possible:
+- Extract names directly from the title (e.g. "Elon Musk on Lex Fridman Podcast" → speakers are "Elon Musk" and "Lex Fridman")
+- If the channel is a known show or podcast, its host is likely one of the speakers
+- For solo talks, lectures, or presentations use the presenter's name if identifiable
+- When real names cannot be determined, use "Host" and "Guest" — never "Speaker 1" / "Speaker 2"
+
+Format each turn as:
+Name: [their words]
+
+Preserve the complete transcript content. Return only the formatted transcript, no other commentary.`;
+
+  const segments = splitTranscriptIntoSegments(content);
+  if (segments.length === 1) {
+    const result = await openai.chat.completions.create({
+      model: "gpt-5-mini",
+      messages: [{ role: "system", content: systemPrompt }, { role: "user", content: segments[0] }],
+    });
+    return result.choices[0]?.message?.content?.trim() ?? content;
+  }
+
+  logger.info({ segmentCount: segments.length, totalChars: content.length }, "Diarizing transcript in batches");
+  const diarizedSegments: string[] = [];
+  for (const segment of segments) {
+    const result = await openai.chat.completions.create({
+      model: "gpt-5-mini",
+      messages: [{ role: "system", content: systemPrompt }, { role: "user", content: segment }],
+    });
+    diarizedSegments.push(result.choices[0]?.message?.content?.trim() ?? segment);
+  }
+  return diarizedSegments.join("\n\n");
+}
+
 router.get("/mentors/:id/documents", requireAuth, async (req, res): Promise<void> => {
   const userId = (req as unknown as AuthedRequest).userId;
   const params = ListDocumentsParams.safeParse(req.params);
@@ -195,30 +260,7 @@ router.post("/mentors/:id/ingest/youtube", requireAuth, async (req, res): Promis
         .where(eq(documentsTable.id, doc.id));
 
       const { openai } = await import("@workspace/integrations-openai-ai-server");
-      const diarization = await openai.chat.completions.create({
-        model: "gpt-5-mini",
-        messages: [
-          {
-            role: "system",
-            content: `You are a conversation transcript formatter. You will be given a raw YouTube transcript and metadata about the video.
-
-Video title: "${realTitle}"${channelName ? `\nChannel: "${channelName}"` : ""}
-
-Using the video title and channel name, identify speakers by their REAL names wherever possible:
-- Extract names directly from the title (e.g. "Elon Musk on Lex Fridman Podcast" → speakers are "Elon Musk" and "Lex Fridman")
-- If the channel is a known show or podcast, its host is likely one of the speakers
-- For solo talks, lectures, or presentations use the presenter's name if identifiable
-- When real names cannot be determined, use "Host" and "Guest" — never "Speaker 1" / "Speaker 2"
-
-Format each turn as:
-Name: [their words]
-
-Preserve the complete transcript content. Return only the formatted transcript, no other commentary.`,
-          },
-          { role: "user", content },
-        ],
-      });
-      const diarized = diarization.choices[0]?.message?.content?.trim() ?? content;
+      const diarized = await diarizeInBatches(content, realTitle, channelName, openai);
 
       await processAndChunkDocument(doc.id, doc.mentorId, `${title}\n\n${diarized}`);
     } catch (err) {
@@ -629,30 +671,7 @@ router.post("/documents/:id/reprocess", requireAuth, async (req, res): Promise<v
       await db.update(documentsTable).set({ title: realTitle.slice(0, 120) }).where(eq(documentsTable.id, id));
 
       const { openai } = await import("@workspace/integrations-openai-ai-server");
-      const diarization = await openai.chat.completions.create({
-        model: "gpt-5-mini",
-        messages: [
-          {
-            role: "system",
-            content: `You are a conversation transcript formatter. You will be given a raw YouTube transcript and metadata about the video.
-
-Video title: "${realTitle}"${channelName ? `\nChannel: "${channelName}"` : ""}
-
-Using the video title and channel name, identify speakers by their REAL names wherever possible:
-- Extract names directly from the title (e.g. "Elon Musk on Lex Fridman Podcast" → speakers are "Elon Musk" and "Lex Fridman")
-- If the channel is a known show or podcast, its host is likely one of the speakers
-- For solo talks, lectures, or presentations use the presenter's name if identifiable
-- When real names cannot be determined, use "Host" and "Guest" — never "Speaker 1" / "Speaker 2"
-
-Format each turn as:
-Name: [their words]
-
-Preserve the complete transcript content. Return only the formatted transcript, no other commentary.`,
-          },
-          { role: "user", content },
-        ],
-      });
-      const diarized = diarization.choices[0]?.message?.content?.trim() ?? content;
+      const diarized = await diarizeInBatches(content, realTitle, channelName, openai);
 
       await processAndChunkDocument(id, doc.mentorId, `${realTitle}\n\n${diarized}`);
     } catch (err) {
