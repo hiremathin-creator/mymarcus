@@ -34,20 +34,38 @@ async function getMentorForUser(mentorId: number, userId: string) {
   return mentor;
 }
 
-// Split a transcript into segments of at most `maxChars` characters,
-// breaking only at newline boundaries so we never cut mid-sentence.
+// Split a transcript into segments of at most `maxChars` characters.
+// YouTube transcripts from scrapeYoutube() are one long space-delimited string
+// with no newlines, so we split at sentence boundaries (". ") and also at "\n"
+// for other transcript sources. Any single unit still > maxChars is hard-split
+// by character window so no segment ever exceeds the limit.
 function splitTranscriptIntoSegments(text: string, maxChars = 15000): string[] {
   if (text.length <= maxChars) return [text];
-  const segments: string[] = [];
-  const lines = text.split("\n");
-  let current = "";
-  for (const line of lines) {
-    const added = current ? `\n${line}` : line;
-    if (current.length + added.length > maxChars && current.length > 0) {
-      segments.push(current);
-      current = line;
+
+  // Split after ". " or after "\n", keeping the delimiter with the preceding unit.
+  const rawUnits = text.split(/(?<=\. )|(?<=\n)/);
+
+  // Hard fallback: force-split any unit still larger than maxChars.
+  const units: string[] = [];
+  for (const unit of rawUnits) {
+    if (unit.length <= maxChars) {
+      units.push(unit);
     } else {
-      current += added;
+      for (let i = 0; i < unit.length; i += maxChars) {
+        units.push(unit.slice(i, i + maxChars));
+      }
+    }
+  }
+
+  // Accumulate units into segments up to maxChars.
+  const segments: string[] = [];
+  let current = "";
+  for (const unit of units) {
+    if (current.length + unit.length > maxChars && current.length > 0) {
+      segments.push(current);
+      current = unit;
+    } else {
+      current += unit;
     }
   }
   if (current.trim()) segments.push(current);
