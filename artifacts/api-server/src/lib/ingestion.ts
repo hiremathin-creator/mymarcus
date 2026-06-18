@@ -3,6 +3,30 @@ import { eq } from "drizzle-orm";
 import { chunkText } from "./chunker";
 import { logger } from "./logger";
 
+const EMBEDDING_MODEL = "text-embedding-3-small";
+const EMBEDDING_BATCH_SIZE = 100;
+
+async function generateEmbeddings(texts: string[]): Promise<(number[] | null)[]> {
+  try {
+    const { openai } = await import("@workspace/integrations-openai-ai-server");
+    const results: (number[] | null)[] = [];
+    for (let i = 0; i < texts.length; i += EMBEDDING_BATCH_SIZE) {
+      const batch = texts.slice(i, i + EMBEDDING_BATCH_SIZE);
+      const response = await openai.embeddings.create({
+        model: EMBEDDING_MODEL,
+        input: batch,
+      });
+      for (const item of response.data) {
+        results.push(item.embedding);
+      }
+    }
+    return results;
+  } catch (err) {
+    logger.warn({ err }, "Embedding generation failed — chunks will be stored without embeddings");
+    return texts.map(() => null);
+  }
+}
+
 export async function processAndChunkDocument(
   documentId: number,
   mentorId: number,
@@ -19,11 +43,14 @@ export async function processAndChunkDocument(
       return;
     }
 
+    const embeddings = await generateEmbeddings(chunks);
+
     const chunkRows = chunks.map((chunk, idx) => ({
       documentId,
       mentorId,
       content: chunk,
       chunkIndex: idx,
+      embedding: embeddings[idx] ?? null,
     }));
 
     await db.insert(documentChunksTable).values(chunkRows);
@@ -48,204 +75,126 @@ export async function scrapeUrl(url: string): Promise<string> {
   }
   // Strip HTML tags
   const text = article.content.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-  const title = article.title ?? url;
-  return `${title}\n\n${text}`;
+  if (!text) throw new Error("Article extracted but contained no readable text");
+  return text;
 }
 
-export async function scrapeTwitterByHandle(handle: string, maxTweets = 200): Promise<string> {
-  const bearerToken = process.env.TWITTER_BEARER_TOKEN;
-  if (!bearerToken) {
-    throw new Error(
-      "TWITTER_BEARER_TOKEN is not set. Add it to your secrets to use handle-based fetching."
-    );
-  }
-
-  const username = handle.replace(/^@/, "").trim();
-  if (!username) throw new Error("Invalid Twitter handle");
-
-  // Resolve username → user ID
-  const userRes = await fetch(
-    `https://api.twitter.com/2/users/by/username/${encodeURIComponent(username)}`,
-    { headers: { Authorization: `Bearer ${bearerToken}` } }
-  );
-
-  if (userRes.status === 402) {
-    throw new Error(
-      "Twitter API credits depleted. The free developer tier does not include timeline reads — upgrade to the Basic plan ($100/mo) at developer.twitter.com/en/portal/products. In the meantime, use the \"By URL\" tab to import individual tweets for free."
-    );
-  }
-  if (userRes.status === 403) {
-    throw new Error(
-      "Twitter app is not attached to a Project. In the developer portal, create a new Project and create a new app inside it, then regenerate the Bearer Token."
-    );
-  }
-  if (!userRes.ok) {
-    throw new Error(`Twitter API error: ${await userRes.text()}`);
-  }
-
-  const userData = (await userRes.json()) as {
-    data?: { id: string };
-    errors?: { detail: string }[];
-  };
-  if (userData.errors?.length) throw new Error(userData.errors[0].detail);
-  if (!userData.data?.id) throw new Error(`Twitter user @${username} not found.`);
-  const userId = userData.data.id;
-
-  // Fetch tweets page by page (max 100 per request)
-  const tweets: string[] = [];
-  let nextToken: string | undefined;
-
-  while (tweets.length < maxTweets) {
-    const count = Math.max(5, Math.min(maxTweets - tweets.length, 100));
-    const params = new URLSearchParams({
-      max_results: String(count),
-      "tweet.fields": "created_at,text",
-      exclude: "retweets,replies",
-    });
-    if (nextToken) params.set("pagination_token", nextToken);
-
-    const timelineRes = await fetch(
-      `https://api.twitter.com/2/users/${userId}/tweets?${params.toString()}`,
-      { headers: { Authorization: `Bearer ${bearerToken}` } }
-    );
-
-    if (timelineRes.status === 402) {
-      throw new Error(
-        "Twitter API credits depleted. Upgrade to the Basic plan ($100/mo) at developer.twitter.com/en/portal/products, or use the \"By URL\" tab to import tweets for free."
-      );
-    }
-    if (!timelineRes.ok) {
-      throw new Error(`Twitter API error fetching tweets: ${await timelineRes.text()}`);
-    }
-
-    const data = (await timelineRes.json()) as {
-      data?: { text: string; created_at?: string }[];
-      meta?: { next_token?: string };
-      errors?: { detail: string }[];
-    };
-    if (data.errors?.length) throw new Error(data.errors[0].detail);
-
-    const batch = data.data ?? [];
-    for (const tweet of batch) {
-      const text = (tweet.text ?? "").replace(/\0/g, "").trim();
-      if (!text) continue;
-      const date = tweet.created_at ? tweet.created_at.slice(0, 10) : "";
-      tweets.push(date ? `[${date}] ${text}` : text);
-    }
-
-    nextToken = data.meta?.next_token;
-    if (!nextToken || batch.length === 0) break;
-  }
-
-  if (tweets.length === 0) {
-    throw new Error(
-      "No tweets found. The account may be private, protected, or have no public tweets."
-    );
-  }
-
-  return `@${username} tweets\n\n${tweets.join("\n")}`;
-}
-
-export async function scrapeTwitterUrls(urls: string[]): Promise<string> {
-  const tweets: string[] = [];
-  let authorHandle = "";
-
-  for (const rawUrl of urls) {
-    const url = rawUrl.trim();
-    if (!url) continue;
-
-    // Derive author handle from URL
-    if (!authorHandle) {
-      const m = url.match(/(?:twitter\.com|x\.com)\/([A-Za-z0-9_]+)\/status/);
-      if (m) authorHandle = m[1];
-    }
-
-    try {
-      const r = await fetch(
-        `https://publish.twitter.com/oembed?url=${encodeURIComponent(url)}&omit_script=true`,
-        { signal: AbortSignal.timeout(10000) }
-      );
-      if (!r.ok) continue;
-
-      const data = (await r.json()) as { html: string; author_name?: string };
-
-      // Extract tweet text from the <p> tag
-      const textMatch = data.html.match(/<p[^>]*>([\s\S]*?)<\/p>/);
-      if (!textMatch) continue;
-
-      const text = textMatch[1]
-        .replace(/<a[^>]*>[\s\S]*?<\/a>/g, "")
-        .replace(/<[^>]+>/g, "")
-        .replace(/&amp;/g, "&")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&#39;/g, "'")
-        .replace(/&quot;/g, '"')
-        .replace(/&mdash;/g, "—")
-        .replace(/&nbsp;/g, " ")
-        .replace(/\0/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
-
-      if (!text) continue;
-
-      // Decode date from Twitter snowflake ID
-      const idMatch = url.match(/\/status\/(\d+)/);
-      let dateStr = "";
-      if (idMatch) {
-        const id = BigInt(idMatch[1]);
-        const timestampMs = Number(id >> 22n) + 1288834974657;
-        dateStr = new Date(timestampMs).toISOString().slice(0, 10);
-      }
-
-      tweets.push(dateStr ? `[${dateStr}] ${text}` : text);
-    } catch {
-      // Skip failed URLs silently
-    }
-  }
-
-  if (tweets.length === 0) {
-    throw new Error(
-      "Could not fetch any tweets. Make sure the URLs are valid public tweet links (twitter.com or x.com)."
-    );
-  }
-
-  const label = authorHandle ? `@${authorHandle}` : "tweets";
-  return `${label} tweets\n\n${tweets.join("\n")}`;
-}
-
-export async function scrapeYoutube(url: string): Promise<{ title: string; channelName: string; content: string }> {
+export async function scrapeYoutube(
+  url: string
+): Promise<{ content: string; title: string; channelName: string | undefined }> {
   const { YoutubeTranscript } = await import("youtube-transcript");
-
-  const videoIdMatch = url.match(/(?:v=|youtu\.be\/|\/embed\/|\/shorts\/)([a-zA-Z0-9_-]{11})/);
-  if (!videoIdMatch) {
-    throw new Error("Could not extract YouTube video ID from URL");
-  }
-
-  const videoId = videoIdMatch[1];
-
-  // Fetch the real video title and channel name via YouTube's public oEmbed endpoint (no API key required)
-  let title = "YouTube Video";
-  let channelName = "";
-  try {
-    const oembedRes = await fetch(
-      `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`,
-    );
-    if (oembedRes.ok) {
-      const oembed = await oembedRes.json() as { title?: string; author_name?: string };
-      if (oembed.title) title = oembed.title;
-      if (oembed.author_name) channelName = oembed.author_name;
-    }
-  } catch {
-    // non-fatal — fall back to generic title
-  }
+  const urlObj = new URL(url);
+  const videoId = urlObj.searchParams.get("v") ?? urlObj.pathname.split("/").pop();
+  if (!videoId) throw new Error("Could not extract YouTube video ID from URL");
 
   const transcriptItems = await YoutubeTranscript.fetchTranscript(videoId);
-
   if (!transcriptItems || transcriptItems.length === 0) {
     throw new Error("No transcript available for this YouTube video");
   }
 
   const content = transcriptItems.map((item) => item.text).join(" ");
-  return { title, channelName, content };
+
+  // Try to fetch video metadata for title/channel
+  let title = `YouTube: ${videoId}`;
+  let channelName: string | undefined;
+  try {
+    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
+    const res = await fetch(oembedUrl);
+    if (res.ok) {
+      const data = (await res.json()) as { title?: string; author_name?: string };
+      if (data.title) title = data.title;
+      if (data.author_name) channelName = data.author_name;
+    }
+  } catch {
+    // metadata fetch is best-effort
+  }
+
+  return { content, title, channelName };
+}
+
+export async function scrapeTwitterByHandle(handle: string, maxTweets = 100): Promise<string> {
+  const bearerToken = process.env.TWITTER_BEARER_TOKEN;
+  if (!bearerToken) throw new Error("TWITTER_BEARER_TOKEN is not set");
+
+  // Look up user ID
+  const userRes = await fetch(
+    `https://api.twitter.com/2/users/by/username/${handle}?user.fields=name,description`,
+    { headers: { Authorization: `Bearer ${bearerToken}` } }
+  );
+  if (!userRes.ok) {
+    const text = await userRes.text();
+    throw new Error(`Twitter user lookup failed (${userRes.status}): ${text}`);
+  }
+  const userData = (await userRes.json()) as {
+    data?: { id: string; name: string; description?: string };
+    errors?: { detail: string }[];
+  };
+  if (!userData.data) {
+    const detail = userData.errors?.[0]?.detail ?? "Unknown error";
+    throw new Error(`Twitter user not found: ${detail}`);
+  }
+  const { id: userId, name, description } = userData.data;
+
+  // Clamp to Twitter API max of 100 per request
+  const perPage = Math.min(maxTweets, 100);
+  const tweetsRes = await fetch(
+    `https://api.twitter.com/2/users/${userId}/tweets?max_results=${perPage}&tweet.fields=created_at,text&exclude=retweets,replies`,
+    { headers: { Authorization: `Bearer ${bearerToken}` } }
+  );
+  if (!tweetsRes.ok) {
+    const text = await tweetsRes.text();
+    throw new Error(`Twitter timeline fetch failed (${tweetsRes.status}): ${text}`);
+  }
+  const tweetsData = (await tweetsRes.json()) as {
+    data?: { text: string; created_at?: string }[];
+    errors?: { detail: string }[];
+  };
+  if (!tweetsData.data || tweetsData.data.length === 0) {
+    throw new Error("No tweets found for this account");
+  }
+
+  const tweets = tweetsData.data.map((t) => t.text);
+  const label = description ? `${name} (@${handle}) — ${description}` : `${name} (@${handle})`;
+  return `${label} tweets\n\n${tweets.join("\n")}`;
+}
+
+export async function scrapeTwitterUrls(urls: string[]): Promise<string> {
+  const bearerToken = process.env.TWITTER_BEARER_TOKEN;
+  if (!bearerToken) throw new Error("TWITTER_BEARER_TOKEN is not set");
+
+  const tweetIds = urls.map((url) => {
+    const match = url.match(/\/status\/(\d+)/);
+    return match?.[1];
+  }).filter(Boolean) as string[];
+
+  if (tweetIds.length === 0) throw new Error("No valid tweet URLs provided");
+
+  const res = await fetch(
+    `https://api.twitter.com/2/tweets?ids=${tweetIds.join(",")}&tweet.fields=created_at,text,author_id&expansions=author_id&user.fields=name,username`,
+    { headers: { Authorization: `Bearer ${bearerToken}` } }
+  );
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Twitter tweet lookup failed (${res.status}): ${text}`);
+  }
+  const data = (await res.json()) as {
+    data?: { text: string; author_id: string }[];
+    includes?: { users?: { id: string; name: string; username: string }[] };
+    errors?: { detail: string }[];
+  };
+  if (!data.data || data.data.length === 0) {
+    throw new Error("No tweets found for the provided URLs");
+  }
+
+  const userMap = new Map<string, string>();
+  for (const user of data.includes?.users ?? []) {
+    userMap.set(user.id, `${user.name} (@${user.username})`);
+  }
+
+  const tweets = data.data.map((t) => {
+    const author = userMap.get(t.author_id) ?? "Unknown";
+    return `${author}: ${t.text}`;
+  });
+
+  return `Tweets\n\n${tweets.join("\n")}`;
 }

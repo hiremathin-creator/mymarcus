@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, vector } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { documentsTable } from "./documents";
@@ -9,6 +9,7 @@ export const documentChunksTable = pgTable("document_chunks", {
   mentorId: integer("mentor_id").notNull(),
   content: text("content").notNull(),
   chunkIndex: integer("chunk_index").notNull(),
+  embedding: vector("embedding", { dimensions: 1536 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
