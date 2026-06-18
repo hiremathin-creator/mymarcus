@@ -4,19 +4,27 @@ export type ResearchResult = {
   url: string;
   type: "youtube" | "url" | "twitter";
   title: string;
+  text?: string;
 };
 
-async function exaSearch(
+const EXA_BASE = "https://api.exa.ai";
+
+function getExaKey(): string | undefined {
+  return process.env.EXA_API_KEY;
+}
+
+async function exaSearchWithContents(
   query: string,
   options: {
     includeDomains?: string[];
     excludeDomains?: string[];
     numResults?: number;
+    fetchContents?: boolean;
   }
 ): Promise<ResearchResult[]> {
-  const apiKey = process.env.EXA_API_KEY;
+  const apiKey = getExaKey();
   if (!apiKey) {
-    logger.warn("EXA_API_KEY not set — skipping web research for query: " + query);
+    logger.warn({ query }, "EXA_API_KEY not set — skipping web research");
     return [];
   }
 
@@ -27,9 +35,12 @@ async function exaSearch(
   };
   if (options.includeDomains?.length) body.includeDomains = options.includeDomains;
   if (options.excludeDomains?.length) body.excludeDomains = options.excludeDomains;
+  if (options.fetchContents) {
+    body.contents = { text: { maxCharacters: 8000 } };
+  }
 
   try {
-    const res = await fetch("https://api.exa.ai/search", {
+    const res = await fetch(`${EXA_BASE}/search`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -45,7 +56,9 @@ async function exaSearch(
       return [];
     }
 
-    const data = (await res.json()) as { results?: { url: string; title?: string }[] };
+    const data = (await res.json()) as {
+      results?: { url: string; title?: string; text?: string }[];
+    };
     return (data.results ?? []).map((r) => {
       const isYoutube = r.url.includes("youtube.com/watch") || r.url.includes("youtu.be/");
       const isTwitter = r.url.includes("twitter.com/") || r.url.includes("x.com/");
@@ -54,6 +67,7 @@ async function exaSearch(
         url: r.url,
         type,
         title: ((r.title ?? r.url) as string).slice(0, 120),
+        text: r.text,
       };
     });
   } catch (err) {
@@ -64,21 +78,25 @@ async function exaSearch(
 
 export async function researchPerson(name: string): Promise<ResearchResult[]> {
   const [youtubeResults, bioResults, articleResults, twitterResults] = await Promise.all([
-    exaSearch(`"${name}" interview OR talk OR lecture OR podcast`, {
+    exaSearchWithContents(`"${name}" interview OR talk OR lecture OR podcast`, {
       includeDomains: ["youtube.com"],
       numResults: 4,
+      fetchContents: false,
     }),
-    exaSearch(`"${name}" biography OR profile`, {
+    exaSearchWithContents(`"${name}" biography OR profile`, {
       excludeDomains: ["youtube.com", "twitter.com", "x.com"],
       numResults: 3,
+      fetchContents: true,
     }),
-    exaSearch(`"${name}" article OR essay OR writing`, {
+    exaSearchWithContents(`"${name}" article OR essay OR writing`, {
       excludeDomains: ["youtube.com", "twitter.com", "x.com"],
       numResults: 3,
+      fetchContents: true,
     }),
-    exaSearch(`"${name}" site:twitter.com OR site:x.com`, {
+    exaSearchWithContents(`"${name}" site:twitter.com OR site:x.com`, {
       includeDomains: ["twitter.com", "x.com"],
       numResults: 2,
+      fetchContents: false,
     }),
   ]);
 

@@ -125,11 +125,12 @@ router.post("/folders/:id/research", requireAuth, async (req, res): Promise<void
       ? req.body.name.trim()
       : folder.name;
 
+  res.status(202).json({ started: true, count: 0 });
+
   (async () => {
     try {
       const results = await researchPerson(personName);
-
-      res.status(202).json({ started: true, count: results.length });
+      logger.info({ folderId: folder.id, name: personName, count: results.length }, "Research results ready, starting ingestion");
 
       for (const result of results) {
         try {
@@ -139,11 +140,8 @@ router.post("/folders/:id/research", requireAuth, async (req, res): Promise<void
         }
       }
 
-      logger.info({ folderId: folder.id, name: personName, count: results.length }, "Research complete");
+      logger.info({ folderId: folder.id, name: personName, count: results.length }, "Research ingestion complete");
     } catch (err) {
-      if (!res.headersSent) {
-        res.status(202).json({ started: true, count: 0 });
-      }
       logger.error({ err, folderId: folder.id }, "Research background job failed");
     }
   })();
@@ -199,7 +197,6 @@ async function ingestResearchResult(
       }
     })();
   } else if (result.type === "twitter") {
-    // Extract a Twitter/X handle from the URL (e.g. twitter.com/SamAltman → SamAltman)
     const handleMatch = result.url.match(/(?:twitter\.com|x\.com)\/([A-Za-z0-9_]+)/);
     const handle = handleMatch?.[1];
     if (!handle || handle === "status" || handle === "i") {
@@ -224,7 +221,10 @@ async function ingestResearchResult(
   } else {
     (async () => {
       try {
-        const content = await scrapeUrl(result.url);
+        // Use Exa-retrieved text if available (from /search with contents), else fall back to scrapeUrl
+        const content = result.text?.trim()
+          ? result.text
+          : await scrapeUrl(result.url);
         await processAndChunkDocument(doc.id, mentorId, `${title}\n\n${content}`);
       } catch (err) {
         logger.error({ err, documentId: doc.id }, "Failed to process URL research result");
