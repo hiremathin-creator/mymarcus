@@ -129,7 +129,7 @@ export function AddPersonWizard() {
     const folderId = createdFolderId;
     handleClose();
     if (folderId) {
-      setLocation(`/?view=people&folder=${encodeURIComponent(folderId)}`);
+      setLocation(`/app?view=people&folder=${encodeURIComponent(folderId)}`);
     }
   };
 
@@ -137,7 +137,7 @@ export function AddPersonWizard() {
     const folderId = createdFolderId;
     handleClose();
     if (folderId) {
-      setLocation(`/?view=people&folder=${encodeURIComponent(folderId)}`);
+      setLocation(`/app?view=people&folder=${encodeURIComponent(folderId)}`);
     }
   };
 
