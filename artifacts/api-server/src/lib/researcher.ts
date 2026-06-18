@@ -7,10 +7,52 @@ export type ResearchResult = {
   text?: string;
 };
 
-const EXA_BASE = "https://api.exa.ai";
+async function exaPost(
+  path: string,
+  body: Record<string, unknown>
+): Promise<{ results?: { url: string; title?: string; text?: string }[] }> {
+  const signal = AbortSignal.timeout(15_000);
 
-function getExaKey(): string | undefined {
-  return process.env.EXA_API_KEY;
+  const proxyUrl = `https://proxy.replit.com/exa${path}`;
+  try {
+    const res = await fetch(proxyUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (res.ok) {
+      return (await res.json()) as { results?: { url: string; title?: string; text?: string }[] };
+    }
+    const text = await res.text();
+    logger.warn({ status: res.status, body: text, path }, "Replit Exa proxy failed — falling back to direct API");
+  } catch (err) {
+    logger.warn({ err, path }, "Replit Exa proxy unreachable — falling back to direct API");
+  }
+
+  const apiKey = process.env.EXA_API_KEY;
+  if (!apiKey) {
+    logger.warn({ path }, "EXA_API_KEY not set and Replit proxy unavailable — skipping research query");
+    return {};
+  }
+
+  const res = await fetch(`https://api.exa.ai${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    logger.warn({ status: res.status, body: text, path }, "Exa direct API request failed");
+    return {};
+  }
+
+  return (await res.json()) as { results?: { url: string; title?: string; text?: string }[] };
 }
 
 async function exaSearchWithContents(
@@ -22,12 +64,6 @@ async function exaSearchWithContents(
     fetchContents?: boolean;
   }
 ): Promise<ResearchResult[]> {
-  const apiKey = getExaKey();
-  if (!apiKey) {
-    logger.warn({ query }, "EXA_API_KEY not set — skipping web research");
-    return [];
-  }
-
   const body: Record<string, unknown> = {
     query,
     type: "neural",
@@ -40,25 +76,7 @@ async function exaSearchWithContents(
   }
 
   try {
-    const res = await fetch(`${EXA_BASE}/search`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15_000),
-    });
-
-    if (!res.ok) {
-      const text = await res.text();
-      logger.warn({ status: res.status, body: text }, "Exa search request failed");
-      return [];
-    }
-
-    const data = (await res.json()) as {
-      results?: { url: string; title?: string; text?: string }[];
-    };
+    const data = await exaPost("/search", body);
     return (data.results ?? []).map((r) => {
       const isYoutube = r.url.includes("youtube.com/watch") || r.url.includes("youtu.be/");
       const isTwitter = r.url.includes("twitter.com/") || r.url.includes("x.com/");
@@ -71,7 +89,7 @@ async function exaSearchWithContents(
       };
     });
   } catch (err) {
-    logger.warn({ err }, "Exa search threw — skipping");
+    logger.warn({ err, query }, "Exa search threw — skipping query");
     return [];
   }
 }
