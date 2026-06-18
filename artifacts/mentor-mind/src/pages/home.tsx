@@ -79,6 +79,13 @@ interface DocItem {
   status: string;
   url?: string | null;
   isAudioRecording?: boolean;
+  errorMessage?: string | null;
+}
+
+function formatIndexError(msg: string | null | undefined): string | null {
+  if (!msg) return null;
+  const clean = msg.replace(/^Error:\s*/i, "").replace(/^APIConnectionTimeoutError:\s*/i, "").trim();
+  return clean.length > 120 ? clean.slice(0, 117) + "…" : clean;
 }
 
 const BROWSE_CATEGORIES: {
@@ -780,6 +787,11 @@ function GenericDocCard({ doc, icon, iconAccent, alsoIn = [] }: { doc: DocItem; 
           {doc.status === "failed" && <span className="text-[10px] font-sans text-destructive">Failed</span>}
         </div>
       </div>
+      {doc.status === "failed" && formatIndexError(doc.errorMessage) && (
+        <p className="px-4 pb-2 text-[10px] font-sans text-muted-foreground/70 leading-snug line-clamp-2">
+          {formatIndexError(doc.errorMessage)}
+        </p>
+      )}
       {canRetry && (
         <div className="border-t border-destructive/10 flex">
           <button
@@ -880,6 +892,11 @@ function TwitterDocExpanded({ doc, onDeleted, alsoIn = [] }: { doc: DocItem; onD
           )}
           {doc.status === "failed" && (
             <p className="text-[11px] font-sans text-destructive">Failed to index</p>
+          )}
+          {doc.status === "failed" && formatIndexError(doc.errorMessage) && (
+            <p className="mt-0.5 text-[10px] font-sans text-muted-foreground/70 leading-snug line-clamp-2">
+              {formatIndexError(doc.errorMessage)}
+            </p>
           )}
           <AlsoInBadges alsoIn={alsoIn} />
         </div>
@@ -1086,6 +1103,11 @@ ${paragraphs}
             {doc.status === "processing" && <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>}
             {doc.status === "failed" && <span className="text-[10px] font-sans text-destructive">Failed to index</span>}
           </div>
+          {doc.status === "failed" && formatIndexError(doc.errorMessage) && (
+            <p className="mt-1 text-[10px] font-sans text-muted-foreground/70 leading-snug line-clamp-2">
+              {formatIndexError(doc.errorMessage)}
+            </p>
+          )}
           <AlsoInBadges alsoIn={alsoIn} />
         </div>
       </div>
@@ -1202,6 +1224,11 @@ function AudioDocCard({ doc, alsoIn = [] }: { doc: DocItem; alsoIn?: { id: strin
             {doc.status === "processing" && <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>}
             {doc.status === "failed" && <span className="text-[10px] font-sans text-destructive">Failed to index</span>}
           </div>
+          {doc.status === "failed" && formatIndexError(doc.errorMessage) && (
+            <p className="mt-1 text-[10px] font-sans text-muted-foreground/70 leading-snug line-clamp-2">
+              {formatIndexError(doc.errorMessage)}
+            </p>
+          )}
           <AlsoInBadges alsoIn={alsoIn} />
         </div>
         {(doc.status === "ready" || doc.status === "failed") && (
