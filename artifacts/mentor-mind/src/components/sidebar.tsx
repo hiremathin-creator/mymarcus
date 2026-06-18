@@ -1,12 +1,15 @@
 import { useState, useRef, useEffect } from "react";
-import { useLocation, useSearch } from "wouter";
-import { X, Plus, Pencil, Trash2, User, Users } from "lucide-react";
+import { useLocation, useSearch, useRoute } from "wouter";
+import { X, Plus, Pencil, Trash2, User, Users, MessageSquare } from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useFolders } from "@/hooks/use-folders";
 import { useDocumentFolders } from "@/hooks/use-document-folders";
 import { useAddPersonWizard } from "@/contexts/add-person-wizard-context";
+import { useWorkspace } from "@/hooks/use-workspace";
+import { useListConversations, getListConversationsQueryKey } from "@workspace/api-client-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -52,7 +55,6 @@ function FolderRow({ id, name, isActive, docCount, isMobile, onRename, onDelete,
     setEditing(false);
   };
 
-  // On mobile always show actions; on desktop show on hover
   const showActions = isMobile || hovered;
 
   return (
@@ -131,6 +133,11 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
   const { getDocIdsForFolder, removeFolderAssignments } = useDocumentFolders();
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
+  const { mentorId } = useWorkspace();
+  const { data: conversations, isLoading: convsLoading } = useListConversations(mentorId ?? 0, {
+    query: { queryKey: getListConversationsQueryKey(mentorId ?? 0), enabled: !!mentorId },
+  });
+
   const handleDeleteFolder = (id: string) => {
     const folder = folders.find(f => f.id === id);
     if (folder) setPendingDelete({ id: folder.id, name: folder.name });
@@ -150,6 +157,11 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
   const activeFolderId = params.get("folder");
   const isInPeopleHub = params.get("view") === "people" || activeFolderId !== null;
 
+  const [matchConv, convParams] = useRoute("/conversations/:id");
+  const activeConvId = matchConv ? Number(convParams?.id) : null;
+
+  const recentConvs = conversations ? [...conversations].reverse().slice(0, 20) : [];
+
   const handleAddPerson = () => {
     openWizard();
     if (isMobile) onClose();
@@ -162,6 +174,11 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
 
   const handlePeopleClick = () => {
     setLocation("/app?view=people");
+    if (isMobile) onClose();
+  };
+
+  const handleConvClick = (id: number) => {
+    setLocation(`/conversations/${id}`);
     if (isMobile) onClose();
   };
 
@@ -187,6 +204,7 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
         </AlertDialogContent>
       </AlertDialog>
 
+      {/* Header */}
       <div className="flex items-center justify-between px-3 h-10 border-b border-border/30 shrink-0">
         <span className="text-[10px] font-sans font-semibold uppercase tracking-widest text-muted-foreground">
           Library
@@ -214,6 +232,7 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
       </div>
 
       <div className="flex-1 overflow-y-auto min-h-0 py-2">
+        {/* ── People ── */}
         <button
           onClick={handlePeopleClick}
           className={cn(
@@ -266,6 +285,62 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
           <Plus className="h-3.5 w-3.5 shrink-0" />
           <span className="text-xs font-sans">Add person</span>
         </button>
+
+        {/* ── Divider ── */}
+        <div className="mx-3 my-3 border-t border-border/30" />
+
+        {/* ── Chats ── */}
+        <div className="flex items-center gap-1.5 px-3 mb-1">
+          <MessageSquare className="h-2.5 w-2.5 shrink-0 text-muted-foreground/50" />
+          <span className="text-[9px] font-sans font-semibold uppercase tracking-widest text-muted-foreground/50">
+            Chats
+          </span>
+        </div>
+
+        {convsLoading ? (
+          <div className="px-2 mx-1 space-y-1 py-1">
+            {[0, 1].map(i => (
+              <div key={i} className="flex items-center gap-2 py-1.5">
+                <Skeleton className="h-3 w-3 rounded shrink-0" />
+                <Skeleton className="h-3 flex-1 rounded" />
+              </div>
+            ))}
+          </div>
+        ) : recentConvs.length === 0 ? (
+          <p className="px-3 py-1.5 text-[11px] font-sans text-muted-foreground/50 italic">
+            No chats yet
+          </p>
+        ) : (
+          recentConvs.map(conv => {
+            const isActive = activeConvId === conv.id;
+            return (
+              <button
+                key={conv.id}
+                onClick={() => handleConvClick(conv.id)}
+                className={cn(
+                  "group flex items-start gap-2 px-2 mx-1 w-[calc(100%-8px)] rounded-md transition-colors text-left",
+                  isMobile ? "py-2.5 min-h-[44px]" : "py-[6px]",
+                  isActive
+                    ? "bg-primary/10 text-primary"
+                    : "hover:bg-accent/50 text-foreground/80"
+                )}
+              >
+                <MessageSquare className={cn("h-3.5 w-3.5 shrink-0 mt-0.5", isActive ? "text-primary" : "text-primary/40")} />
+                <div className="flex-1 min-w-0">
+                  <p className={cn(
+                    "truncate text-xs font-sans leading-snug",
+                    isActive ? "text-primary font-medium" : "text-foreground/80"
+                  )}>
+                    {conv.title}
+                  </p>
+                  <p className="text-[10px] font-sans text-muted-foreground/50 mt-0.5">
+                    {formatDistanceToNow(new Date(conv.createdAt), { addSuffix: true })}
+                  </p>
+                </div>
+              </button>
+            );
+          })
+        )}
       </div>
     </>
   );
