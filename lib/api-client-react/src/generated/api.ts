@@ -37,6 +37,7 @@ import type {
   MentorStats,
   RenameFolderBody,
   ReprocessAudioDocument202,
+  ResearchFolderResponse,
   SendMessageBody,
   UpdateMentorBody,
 } from "./api.schemas";
@@ -1997,6 +1998,90 @@ export const useDeleteFolder = <
   TContext
 > => {
   return useMutation(getDeleteFolderMutationOptions(options));
+};
+
+/**
+ * @summary Auto-research a person by name and ingest web content into their folder
+ */
+export const getResearchFolderUrl = (id: number) => {
+  return `/api/folders/${id}/research`;
+};
+
+export const researchFolder = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ResearchFolderResponse> => {
+  return customFetch<ResearchFolderResponse>(getResearchFolderUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getResearchFolderMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof researchFolder>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof researchFolder>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["researchFolder"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof researchFolder>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return researchFolder(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ResearchFolderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof researchFolder>>
+>;
+
+export type ResearchFolderMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Auto-research a person by name and ingest web content into their folder
+ */
+export const useResearchFolder = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof researchFolder>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof researchFolder>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getResearchFolderMutationOptions(options));
 };
 
 /**

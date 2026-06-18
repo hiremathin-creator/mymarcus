@@ -8,11 +8,13 @@ import {
   createFolder as createFolderApi,
   renameFolder as renameFolderApi,
   deleteFolder as deleteFolderApi,
+  researchFolder as researchFolderApi,
 } from "@workspace/api-client-react";
 
 export interface Folder {
   id: string;
   name: string;
+  createdAt: string;
 }
 
 interface FoldersContextValue {
@@ -29,11 +31,16 @@ export function FoldersProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const { data: raw = [], isLoading } = useListFolders();
 
-  const folders: Folder[] = raw.map(f => ({ id: String(f.id), name: f.name }));
+  const folders: Folder[] = raw.map(f => ({
+    id: String(f.id),
+    name: f.name,
+    createdAt: f.createdAt,
+  }));
 
   const addFolder = async (name: string): Promise<string> => {
     const created = await createFolderApi({ name: name.trim() });
     await queryClient.invalidateQueries({ queryKey: getListFoldersQueryKey() });
+    researchFolderApi(created.id).catch(() => {});
     return String(created.id);
   };
 

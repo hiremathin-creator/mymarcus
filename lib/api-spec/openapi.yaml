@@ -581,6 +581,31 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
 
+  /folders/{id}/research:
+    post:
+      operationId: researchFolder
+      tags: [folders]
+      summary: Auto-research a person by name and ingest web content into their folder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "202":
+          description: Research started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResearchFolderResponse"
+        "404":
+          description: Folder not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
   /folder-assignments:
     get:
       operationId: listFolderAssignments
@@ -1064,3 +1089,14 @@ components:
           type: string
       required:
         - name
+
+    ResearchFolderResponse:
+      type: object
+      properties:
+        started:
+          type: boolean
+        count:
+          type: integer
+      required:
+        - started
+        - count

@@ -365,6 +365,13 @@ export const DeleteFolderParams = zod.object({
 });
 
 /**
+ * @summary Auto-research a person by name and ingest web content into their folder
+ */
+export const ResearchFolderParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
  * @summary List all document-folder and document-category assignments for the authenticated user
  */
 export const ListFolderAssignmentsResponseItem = zod.object({

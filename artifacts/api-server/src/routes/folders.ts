@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, and } from "drizzle-orm";
-import { db, foldersTable } from "@workspace/db";
+import { db, foldersTable, documentsTable, documentFolderAssignmentsTable, mentorsTable } from "@workspace/db";
 import { requireAuth } from "../middlewares/requireAuth";
 import {
   CreateFolderBody,
@@ -8,6 +8,9 @@ import {
   RenameFolderParams,
   DeleteFolderParams,
 } from "@workspace/api-zod";
+import { processAndChunkDocument, scrapeUrl, scrapeYoutube } from "../lib/ingestion";
+import { researchPerson, type ResearchResult } from "../lib/researcher";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
@@ -87,5 +90,116 @@ router.delete("/folders/:id", requireAuth, async (req, res): Promise<void> => {
 
   res.sendStatus(204);
 });
+
+router.post("/folders/:id/research", requireAuth, async (req, res): Promise<void> => {
+  const userId = (req as unknown as AuthedRequest).userId;
+  const params = DeleteFolderParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  const [folder] = await db
+    .select()
+    .from(foldersTable)
+    .where(and(eq(foldersTable.id, params.data.id), eq(foldersTable.userId, userId)));
+
+  if (!folder) {
+    res.status(404).json({ error: "Folder not found" });
+    return;
+  }
+
+  const [mentor] = await db
+    .select()
+    .from(mentorsTable)
+    .where(eq(mentorsTable.userId, userId))
+    .limit(1);
+
+  if (!mentor) {
+    res.status(404).json({ error: "Workspace not found" });
+    return;
+  }
+
+  res.status(202).json({ started: true, count: 0 });
+
+  (async () => {
+    try {
+      const results = await researchPerson(folder.name);
+
+      for (const result of results) {
+        try {
+          await ingestResearchResult(result, mentor.id, folder.id, userId);
+        } catch (err) {
+          logger.warn({ err, url: result.url }, "Failed to ingest research result — skipping");
+        }
+      }
+
+      logger.info({ folderId: folder.id, name: folder.name, count: results.length }, "Research complete");
+    } catch (err) {
+      logger.error({ err, folderId: folder.id }, "Research background job failed");
+    }
+  })();
+});
+
+async function ingestResearchResult(
+  result: ResearchResult,
+  mentorId: number,
+  folderId: number,
+  userId: string
+): Promise<void> {
+  let title = result.title.slice(0, 120);
+  let sourceType: "youtube" | "url" = result.type;
+
+  const [doc] = await db
+    .insert(documentsTable)
+    .values({
+      mentorId,
+      title,
+      sourceType,
+      sourceUrl: result.url,
+      status: "processing",
+      chunkCount: 0,
+    })
+    .returning();
+
+  await db.insert(documentFolderAssignmentsTable).values({
+    userId,
+    documentId: doc.id,
+    folderId,
+    category: null,
+  }).onConflictDoNothing();
+
+  if (result.type === "youtube") {
+    (async () => {
+      try {
+        const { content, title: realTitle } = await scrapeYoutube(result.url);
+        await db
+          .update(documentsTable)
+          .set({ title: realTitle.slice(0, 120) })
+          .where(eq(documentsTable.id, doc.id));
+        await processAndChunkDocument(doc.id, mentorId, `${realTitle}\n\n${content}`);
+      } catch (err) {
+        logger.error({ err, documentId: doc.id }, "Failed to process YouTube research result");
+        await db
+          .update(documentsTable)
+          .set({ status: "failed", errorMessage: String(err) })
+          .where(eq(documentsTable.id, doc.id));
+      }
+    })();
+  } else {
+    (async () => {
+      try {
+        const content = await scrapeUrl(result.url);
+        await processAndChunkDocument(doc.id, mentorId, `${title}\n\n${content}`);
+      } catch (err) {
+        logger.error({ err, documentId: doc.id }, "Failed to process URL research result");
+        await db
+          .update(documentsTable)
+          .set({ status: "failed", errorMessage: String(err) })
+          .where(eq(documentsTable.id, doc.id));
+      }
+    })();
+  }
+}
 
 export default router;

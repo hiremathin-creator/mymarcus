@@ -203,6 +203,11 @@ export interface RenameFolderBody {
   name: string;
 }
 
+export interface ResearchFolderResponse {
+  started: boolean;
+  count: number;
+}
+
 export type ReprocessAudioDocument202 = {
   status: string;
 };

@@ -161,7 +161,7 @@ function SortableFolderCard({
   onRenameOpen,
   onDeleteOpen,
 }: {
-  folder: { id: string; name: string };
+  folder: { id: string; name: string; createdAt: string };
   count: number;
   onFolderClick: (id: string) => void;
   onRenameOpen: (folder: { id: string; name: string }) => void;
@@ -182,6 +182,10 @@ function SortableFolderCard({
     opacity: isDragging ? 0.4 : undefined,
     zIndex: isDragging ? 10 : undefined,
   };
+
+  const isResearching =
+    count === 0 &&
+    new Date().getTime() - new Date(folder.createdAt).getTime() < 3 * 60 * 1000;
 
   return (
     <div
@@ -240,9 +244,16 @@ function SortableFolderCard({
       </div>
       <div>
         <p className="font-serif text-sm font-medium text-foreground">{folder.name}</p>
-        <p className="text-[10px] font-sans text-muted-foreground/50 mt-0.5">
-          {count > 0 ? `${count} item${count !== 1 ? "s" : ""}` : "No content yet"}
-        </p>
+        {isResearching ? (
+          <p className="flex items-center gap-1 text-[10px] font-sans text-primary/60 mt-0.5">
+            <Loader2 className="h-2.5 w-2.5 animate-spin" />
+            Researching…
+          </p>
+        ) : (
+          <p className="text-[10px] font-sans text-muted-foreground/50 mt-0.5">
+            {count > 0 ? `${count} item${count !== 1 ? "s" : ""}` : "No content yet"}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -260,7 +271,7 @@ function PeopleHubView({
   onRenameFolder,
   onDeleteFolder,
 }: {
-  folders: { id: string; name: string }[];
+  folders: { id: string; name: string; createdAt: string }[];
   isLoading: boolean;
   allDocs: DocItem[];
   docFolderMap: Record<number, string[]>;
@@ -279,7 +290,7 @@ function PeopleHubView({
   const { orderedIds, setOrder } = useFolderOrder(folderIds);
   const orderedFolders = orderedIds
     .map(id => folders.find(f => f.id === id))
-    .filter((f): f is { id: string; name: string } => f !== undefined);
+    .filter((f): f is { id: string; name: string; createdAt: string } => f !== undefined);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -430,7 +441,7 @@ function PeopleHubView({
               const assignedFolderIds = docFolderMap[doc.id] ?? [];
               const assignedFolders = assignedFolderIds
                 .map(fid => folders.find(f => f.id === fid))
-                .filter((f): f is { id: string; name: string } => f !== undefined);
+                .filter((f): f is NonNullable<typeof f> => f !== undefined);
               return (
                 <div key={doc.id} className="flex items-center gap-3 px-3 py-2.5 bg-card/40 border border-border/30 rounded-lg">
                   <span className="text-muted-foreground/60 shrink-0">
@@ -551,7 +562,7 @@ function PersonDetailView({
     return folderIds
       .filter(fid => fid !== folderId)
       .map(fid => folders.find(f => f.id === fid))
-      .filter((f): f is { id: string; name: string } => f != null);
+      .filter((f): f is NonNullable<typeof f> => f != null);
   };
 
   // Infer category from stored value first, then fall back to sourceType
