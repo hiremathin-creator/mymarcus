@@ -3,6 +3,7 @@ import {
   useIngestText,
   useIngestYoutube,
   useIngestTwitter,
+  useIngestUrl,
   getListDocumentsQueryKey,
   getListFolderAssignmentsQueryKey,
 } from "@workspace/api-client-react";
@@ -10,7 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Youtube, Loader2, CheckCircle2, XCircle, Clock,
   Upload, BookOpen, Newspaper, MoreHorizontal,
-  FileText, Mic, Square,
+  FileText, Mic, Square, Link,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -390,12 +391,16 @@ export function TwitterUpload({ onDone }: { onDone: (docIds: number[]) => void }
   );
 }
 
-// --- OTHERS UPLOAD (record + notes) ---
+// --- OTHERS UPLOAD (record + notes + url) ---
 export function OthersUpload({ onDone }: { onDone: (docIds: number[]) => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const ingestText = useIngestText();
+  const ingestUrlMut = useIngestUrl();
   const { mentorId } = useWorkspace();
+
+  const [urlInput, setUrlInput] = useState("");
+  const [urlTitle, setUrlTitle] = useState("");
 
   const [recPhase, setRecPhase] = useState<"idle" | "recording" | "uploading" | "done" | "failed">("idle");
   const [recTitle, setRecTitle] = useState("");
@@ -411,6 +416,22 @@ export function OthersUpload({ onDone }: { onDone: (docIds: number[]) => void })
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
     queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
+  };
+
+  const handleUrlSubmit = () => {
+    const url = urlInput.trim();
+    if (!url) return;
+    ingestUrlMut.mutate(
+      { id: mentorId ?? 0, data: { url, title: urlTitle.trim() || undefined } },
+      {
+        onSuccess: (data) => {
+          invalidate();
+          toast({ title: "URL queued", description: "Scraping and indexing the page…" });
+          onDone([(data as { id: number }).id]);
+        },
+        onError: () => toast({ variant: "destructive", title: "Failed", description: "Could not scrape that URL. Make sure it's a public article page." }),
+      }
+    );
   };
 
   const formatTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -483,12 +504,15 @@ export function OthersUpload({ onDone }: { onDone: (docIds: number[]) => void })
 
   return (
     <Tabs defaultValue="record" className="w-full">
-      <TabsList className="grid grid-cols-2 h-9 bg-card border border-border/50 font-sans p-0.5 mb-5">
+      <TabsList className="grid grid-cols-3 h-9 bg-card border border-border/50 font-sans p-0.5 mb-5">
         <TabsTrigger value="record" className="text-xs data-[state=active]:bg-background h-7">
           <Mic className="mr-1.5 h-3.5 w-3.5" /> Record
         </TabsTrigger>
         <TabsTrigger value="notes" className="text-xs data-[state=active]:bg-background h-7">
           <FileText className="mr-1.5 h-3.5 w-3.5" /> Notes
+        </TabsTrigger>
+        <TabsTrigger value="url" className="text-xs data-[state=active]:bg-background h-7">
+          <Link className="mr-1.5 h-3.5 w-3.5" /> URL
         </TabsTrigger>
       </TabsList>
 
@@ -574,11 +598,40 @@ export function OthersUpload({ onDone }: { onDone: (docIds: number[]) => void })
           </Button>
         </div>
       </TabsContent>
+
+      <TabsContent value="url" className="mt-0 space-y-3">
+        <input
+          value={urlInput}
+          onChange={e => setUrlInput(e.target.value)}
+          placeholder="https://example.com/article"
+          type="url"
+          className="w-full bg-background/50 border border-border/50 rounded-md px-3 py-2 text-sm font-sans outline-none focus:ring-1 focus:ring-primary/60"
+        />
+        <input
+          value={urlTitle}
+          onChange={e => setUrlTitle(e.target.value)}
+          placeholder="Custom title (optional — we'll detect it automatically)"
+          className="w-full bg-background/50 border border-border/50 rounded-md px-3 py-2 text-sm font-sans outline-none focus:ring-1 focus:ring-primary/60"
+        />
+        <p className="text-xs text-muted-foreground">Works best on articles, blog posts, and interviews. Paywalled or JavaScript-heavy pages may not scrape correctly.</p>
+        <div className="flex justify-end">
+          <Button
+            size="sm"
+            className="font-sans text-xs"
+            onClick={handleUrlSubmit}
+            disabled={ingestUrlMut.isPending || !urlInput.trim()}
+          >
+            {ingestUrlMut.isPending
+              ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />Scraping…</>
+              : <><Link className="h-3.5 w-3.5 mr-1.5" />Scrape URL</>}
+          </Button>
+        </div>
+      </TabsContent>
     </Tabs>
   );
 }
 
-// --- CONTENT UPLOAD (text / file) ---
+// --- CONTENT UPLOAD (url / text / file) ---
 export function ContentUpload({
   category,
   onDone,
@@ -589,7 +642,10 @@ export function ContentUpload({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const ingestText = useIngestText();
+  const ingestUrlMut = useIngestUrl();
   const { mentorId } = useWorkspace();
+  const [urlInput, setUrlInput] = useState("");
+  const [urlTitle, setUrlTitle] = useState("");
   const [textTitle, setTextTitle] = useState("");
   const [textContent, setTextContent] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -600,6 +656,22 @@ export function ContentUpload({
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
     queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
+  };
+
+  const handleUrlSubmit = () => {
+    const url = urlInput.trim();
+    if (!url) return;
+    ingestUrlMut.mutate(
+      { id: mentorId ?? 0, data: { url, title: urlTitle.trim() || undefined } },
+      {
+        onSuccess: (data) => {
+          invalidate();
+          toast({ title: "URL queued", description: "Scraping and indexing the page…" });
+          onDone([(data as { id: number }).id]);
+        },
+        onError: () => toast({ variant: "destructive", title: "Failed", description: "Could not scrape that URL. Make sure it's a public article page." }),
+      }
+    );
   };
 
   const handleTextSubmit = () => {
@@ -643,8 +715,11 @@ export function ContentUpload({
   const label = UPLOAD_CATEGORIES.find(c => c.id === category)?.label ?? category;
 
   return (
-    <Tabs defaultValue="file" className="w-full">
-      <TabsList className="grid grid-cols-2 h-9 bg-card border border-border/50 font-sans p-0.5 mb-5">
+    <Tabs defaultValue="url" className="w-full">
+      <TabsList className="grid grid-cols-3 h-9 bg-card border border-border/50 font-sans p-0.5 mb-5">
+        <TabsTrigger value="url" className="text-xs data-[state=active]:bg-background h-7">
+          <Link className="mr-1.5 h-3.5 w-3.5" /> URL
+        </TabsTrigger>
         <TabsTrigger value="file" className="text-xs data-[state=active]:bg-background h-7">
           <Upload className="mr-1.5 h-3.5 w-3.5" /> Upload File
         </TabsTrigger>
@@ -652,6 +727,32 @@ export function ContentUpload({
           <FileText className="mr-1.5 h-3.5 w-3.5" /> Paste Text
         </TabsTrigger>
       </TabsList>
+      <TabsContent value="url" className="mt-0 space-y-3">
+        <input
+          value={urlInput}
+          onChange={e => setUrlInput(e.target.value)}
+          placeholder="https://example.com/article"
+          type="url"
+          className="w-full bg-background/50 border border-border/50 rounded-md px-3 py-2 text-sm font-sans outline-none focus:ring-1 focus:ring-primary/60"
+        />
+        <input
+          value={urlTitle}
+          onChange={e => setUrlTitle(e.target.value)}
+          placeholder="Custom title (optional — we'll detect it automatically)"
+          className="w-full bg-background/50 border border-border/50 rounded-md px-3 py-2 text-sm font-sans outline-none focus:ring-1 focus:ring-primary/60"
+        />
+        <p className="text-xs text-muted-foreground">Works best on articles, blog posts, and interviews. Paywalled or JavaScript-heavy pages may not scrape correctly.</p>
+        <div className="flex justify-end">
+          <Button
+            onClick={handleUrlSubmit}
+            disabled={ingestUrlMut.isPending || !urlInput.trim()}
+          >
+            {ingestUrlMut.isPending
+              ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Scraping…</>
+              : <><Link className="mr-2 h-4 w-4" />Scrape URL</>}
+          </Button>
+        </div>
+      </TabsContent>
       <TabsContent value="file" className="mt-0 space-y-4">
         <div
           onClick={() => fileRef.current?.click()}
