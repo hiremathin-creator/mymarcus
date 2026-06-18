@@ -690,38 +690,7 @@ function PersonDetailView({
                     ) : doc.isAudioRecording ? (
                       <AudioDocCard key={doc.id} doc={doc} alsoIn={getAlsoIn(doc.id)} />
                     ) : (
-                      <div
-                        key={doc.id}
-                        className="flex items-center gap-3 px-4 py-3 bg-card/40 border border-border/30 rounded-lg hover:bg-card/60 transition-colors"
-                      >
-                        <span className={cn("shrink-0", meta.accent)}>{meta.icon}</span>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
-                          {doc.url && (
-                            <a
-                              href={doc.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-[11px] font-sans text-muted-foreground/60 hover:text-primary truncate block mt-0.5"
-                            >
-                              {doc.url}
-                            </a>
-                          )}
-                          <AlsoInBadges alsoIn={getAlsoIn(doc.id)} />
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {getStatusIcon(doc.status)}
-                          {doc.status === "ready" && (
-                            <span className="text-[10px] font-sans text-emerald-500">Indexed</span>
-                          )}
-                          {doc.status === "processing" && (
-                            <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>
-                          )}
-                          {doc.status === "failed" && (
-                            <span className="text-[10px] font-sans text-destructive">Failed</span>
-                          )}
-                        </div>
-                      </div>
+                      <GenericDocCard key={doc.id} doc={doc} icon={meta.icon} iconAccent={meta.accent} alsoIn={getAlsoIn(doc.id)} />
                     )
                   )}
                 </div>
@@ -757,6 +726,78 @@ function AlsoInBadges({ alsoIn }: { alsoIn: { id: string; name: string }[] }) {
   );
 }
 
+// --- GENERIC DOC CARD (text / url / file) ---
+function GenericDocCard({ doc, icon, iconAccent, alsoIn = [] }: { doc: DocItem; icon: React.ReactNode; iconAccent: string; alsoIn?: { id: string; name: string }[] }) {
+  const queryClient = useQueryClient();
+  const { mentorId } = useWorkspace();
+  const [retrying, setRetrying] = useState(false);
+
+  useEffect(() => {
+    if (!retrying || doc.status !== "processing") {
+      if (retrying && doc.status !== "processing") setRetrying(false);
+      return;
+    }
+    const timer = setInterval(() => {
+      queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [retrying, doc.status, queryClient, mentorId]);
+
+  const handleRetry = async () => {
+    setRetrying(true);
+    try {
+      await fetch(`/api/documents/${doc.id}/reprocess`, { method: "POST" });
+      queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+    } catch {
+      setRetrying(false);
+    }
+  };
+
+  const canRetry = doc.sourceType === "url" && doc.status === "failed";
+
+  return (
+    <div className={cn("bg-card/40 border border-border/30 rounded-lg overflow-hidden", canRetry && "border-destructive/20")}>
+      <div className="flex items-center gap-3 px-4 py-3 hover:bg-card/60 transition-colors">
+        <span className={cn("shrink-0", iconAccent)}>{icon}</span>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-sans text-foreground/90 truncate">{doc.title}</p>
+          {doc.url && (
+            <a
+              href={doc.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] font-sans text-muted-foreground/60 hover:text-primary truncate block mt-0.5"
+            >
+              {doc.url}
+            </a>
+          )}
+          <AlsoInBadges alsoIn={alsoIn} />
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {getStatusIcon(doc.status)}
+          {doc.status === "ready" && <span className="text-[10px] font-sans text-emerald-500">Indexed</span>}
+          {doc.status === "processing" && <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>}
+          {doc.status === "failed" && <span className="text-[10px] font-sans text-destructive">Failed</span>}
+        </div>
+      </div>
+      {canRetry && (
+        <div className="border-t border-destructive/10 flex">
+          <button
+            onClick={handleRetry}
+            disabled={retrying}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 text-[11px] font-sans text-muted-foreground hover:text-amber-500 hover:bg-amber-500/5 transition-colors disabled:opacity-50"
+          >
+            {retrying
+              ? <Loader2 className="h-3 w-3 animate-spin" />
+              : <RefreshCw className="h-3 w-3" />}
+            Retry indexing
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // --- TWITTER DOC EXPANDED VIEW ---
 function TwitterDocExpanded({ doc, onDeleted, alsoIn = [] }: { doc: DocItem; onDeleted: () => void; alsoIn?: { id: string; name: string }[] }) {
   const queryClient = useQueryClient();
@@ -765,6 +806,28 @@ function TwitterDocExpanded({ doc, onDeleted, alsoIn = [] }: { doc: DocItem; onD
   const [tweets, setTweets] = useState<{ date: string; text: string }[]>([]);
   const [loading, setLoading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+
+  useEffect(() => {
+    if (!retrying || doc.status !== "processing") {
+      if (retrying && doc.status !== "processing") setRetrying(false);
+      return;
+    }
+    const timer = setInterval(() => {
+      queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [retrying, doc.status, queryClient, mentorId]);
+
+  const handleRetry = async () => {
+    setRetrying(true);
+    try {
+      await fetch(`/api/documents/${doc.id}/reprocess`, { method: "POST" });
+      queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+    } catch {
+      setRetrying(false);
+    }
+  };
 
   useEffect(() => {
     if (doc.status !== "ready") return;
@@ -882,9 +945,18 @@ function TwitterDocExpanded({ doc, onDeleted, alsoIn = [] }: { doc: DocItem; onD
       )}
 
       {doc.status === "failed" && (
-        <p className="px-4 py-3 text-xs font-sans text-muted-foreground">
-          Indexing failed. Delete and try again.
-        </p>
+        <div className="border-t border-destructive/10 flex">
+          <button
+            onClick={handleRetry}
+            disabled={retrying}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-[12px] font-sans text-muted-foreground hover:text-amber-500 hover:bg-amber-500/5 transition-colors disabled:opacity-50"
+          >
+            {retrying
+              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              : <RefreshCw className="h-3.5 w-3.5" />}
+            Retry indexing
+          </button>
+        </div>
       )}
     </div>
   );
@@ -1018,7 +1090,7 @@ ${paragraphs}
         </div>
       </div>
 
-      {/* Action bar — only when indexed */}
+      {/* Action bar — when indexed */}
       {doc.status === "ready" && (
         <div className="border-t border-border/30 flex divide-x divide-border/30">
           <button
@@ -1045,6 +1117,22 @@ ${paragraphs}
             className="flex items-center justify-center gap-1.5 px-3 py-2.5 text-[12px] font-sans text-muted-foreground hover:text-amber-500 hover:bg-amber-500/5 transition-colors"
           >
             <RefreshCw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Action bar — when failed */}
+      {doc.status === "failed" && (
+        <div className="border-t border-border/30 flex">
+          <button
+            onClick={handleReprocess}
+            disabled={reprocessing}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-[12px] font-sans text-muted-foreground hover:text-amber-500 hover:bg-amber-500/5 transition-colors disabled:opacity-50"
+          >
+            {reprocessing
+              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              : <RefreshCw className="h-3.5 w-3.5" />}
+            Retry indexing
           </button>
         </div>
       )}
@@ -1116,13 +1204,16 @@ function AudioDocCard({ doc, alsoIn = [] }: { doc: DocItem; alsoIn?: { id: strin
           </div>
           <AlsoInBadges alsoIn={alsoIn} />
         </div>
-        {doc.status === "ready" && (
+        {(doc.status === "ready" || doc.status === "failed") && (
           <button
             onClick={handleReprocess}
-            title="Re-diarize transcript with real speaker names"
-            className="shrink-0 flex items-center justify-center h-8 w-8 rounded-lg text-muted-foreground hover:text-amber-500 hover:bg-amber-500/10 transition-colors"
+            disabled={reprocessing}
+            title={doc.status === "ready" ? "Re-diarize transcript with real speaker names" : "Retry indexing"}
+            className="shrink-0 flex items-center justify-center h-8 w-8 rounded-lg text-muted-foreground hover:text-amber-500 hover:bg-amber-500/10 transition-colors disabled:opacity-50"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            {reprocessing
+              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              : <RefreshCw className="h-3.5 w-3.5" />}
           </button>
         )}
       </div>

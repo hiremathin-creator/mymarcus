@@ -580,13 +580,44 @@ router.post("/documents/:id/reprocess", requireAuth, async (req, res): Promise<v
   const mentor = await getMentorForUser(doc.mentorId, userId);
   if (!mentor) { res.status(403).json({ error: "Forbidden" }); return; }
 
-  if (doc.sourceType !== "youtube" || !doc.sourceUrl) {
-    res.status(400).json({ error: "Document is not a reprocessable YouTube video" }); return;
+  if (!doc.sourceUrl || !["youtube", "url", "twitter"].includes(doc.sourceType)) {
+    res.status(400).json({ error: "Only YouTube, URL, and Twitter documents can be retried" }); return;
   }
 
   // Mark as processing immediately so the UI reflects the change
-  await db.update(documentsTable).set({ status: "processing" }).where(eq(documentsTable.id, id));
+  await db.update(documentsTable).set({ status: "processing", errorMessage: null }).where(eq(documentsTable.id, id));
   res.status(202).json({ status: "processing" });
+
+  if (doc.sourceType === "url") {
+    (async () => {
+      try {
+        await db.delete(documentChunksTable).where(eq(documentChunksTable.documentId, id));
+        const content = await scrapeUrl(doc.sourceUrl!);
+        await processAndChunkDocument(id, doc.mentorId, content);
+      } catch (err) {
+        logger.error({ err, documentId: id }, "Failed to retry URL scrape");
+        await db.update(documentsTable).set({ status: "failed", errorMessage: String(err) }).where(eq(documentsTable.id, id));
+      }
+    })();
+    return;
+  }
+
+  if (doc.sourceType === "twitter") {
+    (async () => {
+      try {
+        await db.delete(documentChunksTable).where(eq(documentChunksTable.documentId, id));
+        const handleMatch = doc.sourceUrl!.match(/(?:twitter\.com|x\.com)\/([A-Za-z0-9_]+)/);
+        const handle = handleMatch ? handleMatch[1] : null;
+        if (!handle) throw new Error("Could not extract Twitter handle from stored URL");
+        const content = await scrapeTwitterByHandle(handle, 200);
+        await processAndChunkDocument(id, doc.mentorId, content);
+      } catch (err) {
+        logger.error({ err, documentId: id }, "Failed to retry Twitter scrape");
+        await db.update(documentsTable).set({ status: "failed", errorMessage: String(err) }).where(eq(documentsTable.id, id));
+      }
+    })();
+    return;
+  }
 
   (async () => {
     try {
