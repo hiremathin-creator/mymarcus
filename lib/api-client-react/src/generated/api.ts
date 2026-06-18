@@ -37,6 +37,7 @@ import type {
   MentorStats,
   RenameFolderBody,
   ReprocessAudioDocument202,
+  ResearchFolderBody,
   ResearchFolderResponse,
   SendMessageBody,
   UpdateMentorBody,
@@ -2009,11 +2010,14 @@ export const getResearchFolderUrl = (id: number) => {
 
 export const researchFolder = async (
   id: number,
+  researchFolderBody?: ResearchFolderBody,
   options?: RequestInit,
 ): Promise<ResearchFolderResponse> => {
   return customFetch<ResearchFolderResponse>(getResearchFolderUrl(id), {
     ...options,
     method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(researchFolderBody),
   });
 };
 
@@ -2024,14 +2028,14 @@ export const getResearchFolderMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof researchFolder>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<ResearchFolderBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof researchFolder>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<ResearchFolderBody> },
   TContext
 > => {
   const mutationKey = ["researchFolder"];
@@ -2045,11 +2049,11 @@ export const getResearchFolderMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof researchFolder>>,
-    { id: number }
+    { id: number; data: BodyType<ResearchFolderBody> }
   > = (props) => {
-    const { id } = props ?? {};
+    const { id, data } = props ?? {};
 
-    return researchFolder(id, requestOptions);
+    return researchFolder(id, data, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
@@ -2058,7 +2062,7 @@ export const getResearchFolderMutationOptions = <
 export type ResearchFolderMutationResult = NonNullable<
   Awaited<ReturnType<typeof researchFolder>>
 >;
-
+export type ResearchFolderMutationBody = BodyType<ResearchFolderBody>;
 export type ResearchFolderMutationError = ErrorType<ApiError>;
 
 /**
@@ -2071,14 +2075,14 @@ export const useResearchFolder = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof researchFolder>>,
     TError,
-    { id: number },
+    { id: number; data: BodyType<ResearchFolderBody> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof researchFolder>>,
   TError,
-  { id: number },
+  { id: number; data: BodyType<ResearchFolderBody> },
   TContext
 > => {
   return useMutation(getResearchFolderMutationOptions(options));

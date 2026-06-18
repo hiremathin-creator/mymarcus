@@ -592,6 +592,12 @@ paths:
           required: true
           schema:
             type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResearchFolderBody"
       responses:
         "202":
           description: Research started
@@ -1089,6 +1095,12 @@ components:
           type: string
       required:
         - name
+
+    ResearchFolderBody:
+      type: object
+      properties:
+        name:
+          type: string
 
     ResearchFolderResponse:
       type: object

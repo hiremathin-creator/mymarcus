@@ -2,7 +2,7 @@ import { logger } from "./logger";
 
 export type ResearchResult = {
   url: string;
-  type: "youtube" | "url";
+  type: "youtube" | "url" | "twitter";
   title: string;
 };
 
@@ -48,11 +48,13 @@ async function exaSearch(
     const data = (await res.json()) as { results?: { url: string; title?: string }[] };
     return (data.results ?? []).map((r) => {
       const isYoutube = r.url.includes("youtube.com/watch") || r.url.includes("youtu.be/");
+      const isTwitter = r.url.includes("twitter.com/") || r.url.includes("x.com/");
+      const type: ResearchResult["type"] = isYoutube ? "youtube" : isTwitter ? "twitter" : "url";
       return {
         url: r.url,
-        type: isYoutube ? "youtube" : "url",
+        type,
         title: ((r.title ?? r.url) as string).slice(0, 120),
-      } as ResearchResult;
+      };
     });
   } catch (err) {
     logger.warn({ err }, "Exa search threw — skipping");

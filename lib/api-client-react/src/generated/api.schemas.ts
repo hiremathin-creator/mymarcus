@@ -203,6 +203,10 @@ export interface RenameFolderBody {
   name: string;
 }
 
+export interface ResearchFolderBody {
+  name?: string;
+}
+
 export interface ResearchFolderResponse {
   started: boolean;
   count: number;

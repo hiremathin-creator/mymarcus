@@ -185,7 +185,7 @@ function SortableFolderCard({
 
   const isResearching =
     count === 0 &&
-    new Date().getTime() - new Date(folder.createdAt).getTime() < 3 * 60 * 1000;
+    new Date().getTime() - new Date(folder.createdAt).getTime() < 2 * 60 * 1000;
 
   return (
     <div

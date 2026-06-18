@@ -8,7 +8,7 @@ import {
   RenameFolderParams,
   DeleteFolderParams,
 } from "@workspace/api-zod";
-import { processAndChunkDocument, scrapeUrl, scrapeYoutube } from "../lib/ingestion";
+import { processAndChunkDocument, scrapeUrl, scrapeYoutube, scrapeTwitterByHandle } from "../lib/ingestion";
 import { researchPerson, type ResearchResult } from "../lib/researcher";
 import { logger } from "../lib/logger";
 
@@ -120,11 +120,16 @@ router.post("/folders/:id/research", requireAuth, async (req, res): Promise<void
     return;
   }
 
+  const personName: string =
+    typeof req.body?.name === "string" && req.body.name.trim()
+      ? req.body.name.trim()
+      : folder.name;
+
   res.status(202).json({ started: true, count: 0 });
 
   (async () => {
     try {
-      const results = await researchPerson(folder.name);
+      const results = await researchPerson(personName);
 
       for (const result of results) {
         try {
@@ -134,7 +139,7 @@ router.post("/folders/:id/research", requireAuth, async (req, res): Promise<void
         }
       }
 
-      logger.info({ folderId: folder.id, name: folder.name, count: results.length }, "Research complete");
+      logger.info({ folderId: folder.id, name: personName, count: results.length }, "Research complete");
     } catch (err) {
       logger.error({ err, folderId: folder.id }, "Research background job failed");
     }
@@ -147,8 +152,12 @@ async function ingestResearchResult(
   folderId: number,
   userId: string
 ): Promise<void> {
-  let title = result.title.slice(0, 120);
-  let sourceType: "youtube" | "url" = result.type;
+  const title = result.title.slice(0, 120);
+
+  let sourceType: "youtube" | "url" | "twitter";
+  if (result.type === "youtube") sourceType = "youtube";
+  else if (result.type === "twitter") sourceType = "twitter";
+  else sourceType = "url";
 
   const [doc] = await db
     .insert(documentsTable)
@@ -180,6 +189,29 @@ async function ingestResearchResult(
         await processAndChunkDocument(doc.id, mentorId, `${realTitle}\n\n${content}`);
       } catch (err) {
         logger.error({ err, documentId: doc.id }, "Failed to process YouTube research result");
+        await db
+          .update(documentsTable)
+          .set({ status: "failed", errorMessage: String(err) })
+          .where(eq(documentsTable.id, doc.id));
+      }
+    })();
+  } else if (result.type === "twitter") {
+    // Extract a Twitter/X handle from the URL (e.g. twitter.com/SamAltman → SamAltman)
+    const handleMatch = result.url.match(/(?:twitter\.com|x\.com)\/([A-Za-z0-9_]+)/);
+    const handle = handleMatch?.[1];
+    if (!handle || handle === "status" || handle === "i") {
+      await db
+        .update(documentsTable)
+        .set({ status: "failed", errorMessage: "Could not extract Twitter handle from URL" })
+        .where(eq(documentsTable.id, doc.id));
+      return;
+    }
+    (async () => {
+      try {
+        const content = await scrapeTwitterByHandle(handle, 100);
+        await processAndChunkDocument(doc.id, mentorId, content);
+      } catch (err) {
+        logger.error({ err, documentId: doc.id }, "Failed to process Twitter research result");
         await db
           .update(documentsTable)
           .set({ status: "failed", errorMessage: String(err) })

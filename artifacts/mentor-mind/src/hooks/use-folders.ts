@@ -40,7 +40,7 @@ export function FoldersProvider({ children }: { children: ReactNode }) {
   const addFolder = async (name: string): Promise<string> => {
     const created = await createFolderApi({ name: name.trim() });
     await queryClient.invalidateQueries({ queryKey: getListFoldersQueryKey() });
-    researchFolderApi(created.id).catch(() => {});
+    researchFolderApi(created.id, { name: name.trim() }).catch(() => {});
     return String(created.id);
   };
 

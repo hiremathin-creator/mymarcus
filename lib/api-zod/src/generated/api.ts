@@ -371,6 +371,10 @@ export const ResearchFolderParams = zod.object({
   id: zod.coerce.number(),
 });
 
+export const ResearchFolderBody = zod.object({
+  name: zod.string().optional(),
+});
+
 /**
  * @summary List all document-folder and document-category assignments for the authenticated user
  */
