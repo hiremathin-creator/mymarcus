@@ -125,11 +125,11 @@ router.post("/folders/:id/research", requireAuth, async (req, res): Promise<void
       ? req.body.name.trim()
       : folder.name;
 
-  res.status(202).json({ started: true, count: 0 });
-
   (async () => {
     try {
       const results = await researchPerson(personName);
+
+      res.status(202).json({ started: true, count: results.length });
 
       for (const result of results) {
         try {
@@ -141,6 +141,9 @@ router.post("/folders/:id/research", requireAuth, async (req, res): Promise<void
 
       logger.info({ folderId: folder.id, name: personName, count: results.length }, "Research complete");
     } catch (err) {
+      if (!res.headersSent) {
+        res.status(202).json({ started: true, count: 0 });
+      }
       logger.error({ err, folderId: folder.id }, "Research background job failed");
     }
   })();

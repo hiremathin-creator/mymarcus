@@ -63,7 +63,7 @@ async function exaSearch(
 }
 
 export async function researchPerson(name: string): Promise<ResearchResult[]> {
-  const [youtubeResults, bioResults, articleResults] = await Promise.all([
+  const [youtubeResults, bioResults, articleResults, twitterResults] = await Promise.all([
     exaSearch(`"${name}" interview OR talk OR lecture OR podcast`, {
       includeDomains: ["youtube.com"],
       numResults: 4,
@@ -76,11 +76,15 @@ export async function researchPerson(name: string): Promise<ResearchResult[]> {
       excludeDomains: ["youtube.com", "twitter.com", "x.com"],
       numResults: 3,
     }),
+    exaSearch(`"${name}" site:twitter.com OR site:x.com`, {
+      includeDomains: ["twitter.com", "x.com"],
+      numResults: 2,
+    }),
   ]);
 
   const seen = new Set<string>();
   const all: ResearchResult[] = [];
-  for (const result of [...youtubeResults, ...bioResults, ...articleResults]) {
+  for (const result of [...youtubeResults, ...bioResults, ...articleResults, ...twitterResults]) {
     if (!seen.has(result.url)) {
       seen.add(result.url);
       all.push(result);
