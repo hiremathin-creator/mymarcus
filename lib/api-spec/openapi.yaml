@@ -581,6 +581,27 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
 
+  /people/search:
+    post:
+      operationId: searchPeople
+      tags: [folders]
+      summary: Search for person candidates to help disambiguate who to research
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchPeopleBody"
+      responses:
+        "200":
+          description: List of candidate people
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PersonCandidate"
+
   /folders/{id}/research:
     post:
       operationId: researchFolder
@@ -1100,11 +1121,39 @@ components:
       required:
         - name
 
+    SearchPeopleBody:
+      type: object
+      properties:
+        query:
+          type: string
+      required:
+        - query
+
+    PersonCandidate:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        url:
+          type: string
+        domain:
+          type: string
+      required:
+        - title
+        - description
+        - url
+        - domain
+
     ResearchFolderBody:
       type: object
       properties:
         name:
           type: string
+        context:
+          type: string
+          description: Additional context about who this person is (e.g. "DoorDash executive, formerly Facebook") to anchor research queries
 
     ResearchFolderResponse:
       type: object

@@ -35,10 +35,12 @@ import type {
   Mentor,
   MentorRecentActivity,
   MentorStats,
+  PersonCandidate,
   RenameFolderBody,
   ReprocessAudioDocument202,
   ResearchFolderBody,
   ResearchFolderResponse,
+  SearchPeopleBody,
   SendMessageBody,
   UpdateMentorBody,
 } from "./api.schemas";
@@ -1999,6 +2001,92 @@ export const useDeleteFolder = <
   TContext
 > => {
   return useMutation(getDeleteFolderMutationOptions(options));
+};
+
+/**
+ * @summary Search for person candidates to help disambiguate who to research
+ */
+export const getSearchPeopleUrl = () => {
+  return `/api/people/search`;
+};
+
+export const searchPeople = async (
+  searchPeopleBody: SearchPeopleBody,
+  options?: RequestInit,
+): Promise<PersonCandidate[]> => {
+  return customFetch<PersonCandidate[]>(getSearchPeopleUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(searchPeopleBody),
+  });
+};
+
+export const getSearchPeopleMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof searchPeople>>,
+    TError,
+    { data: BodyType<SearchPeopleBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof searchPeople>>,
+  TError,
+  { data: BodyType<SearchPeopleBody> },
+  TContext
+> => {
+  const mutationKey = ["searchPeople"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof searchPeople>>,
+    { data: BodyType<SearchPeopleBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return searchPeople(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SearchPeopleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof searchPeople>>
+>;
+export type SearchPeopleMutationBody = BodyType<SearchPeopleBody>;
+export type SearchPeopleMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Search for person candidates to help disambiguate who to research
+ */
+export const useSearchPeople = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof searchPeople>>,
+    TError,
+    { data: BodyType<SearchPeopleBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof searchPeople>>,
+  TError,
+  { data: BodyType<SearchPeopleBody> },
+  TContext
+> => {
+  return useMutation(getSearchPeopleMutationOptions(options));
 };
 
 /**

@@ -13,9 +13,8 @@ async function exaPost(
 ): Promise<{ results?: { url: string; title?: string; text?: string }[] }> {
   const signal = AbortSignal.timeout(15_000);
 
-  const proxyUrl = `https://proxy.replit.com/exa${path}`;
   try {
-    const res = await fetch(proxyUrl, {
+    const res = await fetch(`https://proxy.replit.com/exa${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -94,24 +93,30 @@ async function exaSearchWithContents(
   }
 }
 
-export async function researchPerson(name: string): Promise<ResearchResult[]> {
+/**
+ * Research a person by name, optionally anchored with a context string
+ * (e.g. "DoorDash executive, formerly at Square") to reduce name ambiguity.
+ */
+export async function researchPerson(name: string, context?: string): Promise<ResearchResult[]> {
+  const anchor = context ? `${name} ${context}` : `"${name}"`;
+
   const [youtubeResults, bioResults, articleResults, twitterResults] = await Promise.all([
-    exaSearchWithContents(`"${name}" interview OR talk OR lecture OR podcast`, {
+    exaSearchWithContents(`${anchor} interview OR talk OR lecture OR podcast`, {
       includeDomains: ["youtube.com"],
       numResults: 4,
       fetchContents: false,
     }),
-    exaSearchWithContents(`"${name}" biography OR profile`, {
+    exaSearchWithContents(`${anchor} biography OR profile`, {
       excludeDomains: ["youtube.com", "twitter.com", "x.com"],
       numResults: 3,
       fetchContents: true,
     }),
-    exaSearchWithContents(`"${name}" article OR essay OR writing`, {
+    exaSearchWithContents(`${anchor} article OR essay OR writing`, {
       excludeDomains: ["youtube.com", "twitter.com", "x.com"],
       numResults: 3,
       fetchContents: true,
     }),
-    exaSearchWithContents(`"${name}" site:twitter.com OR site:x.com`, {
+    exaSearchWithContents(`${anchor} site:twitter.com OR site:x.com`, {
       includeDomains: ["twitter.com", "x.com"],
       numResults: 2,
       fetchContents: false,
@@ -127,6 +132,6 @@ export async function researchPerson(name: string): Promise<ResearchResult[]> {
     }
   }
 
-  logger.info({ name, count: all.length }, "Research results found");
+  logger.info({ name, context, count: all.length }, "Research results found");
   return all;
 }

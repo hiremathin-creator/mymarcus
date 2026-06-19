@@ -125,6 +125,11 @@ router.post("/folders/:id/research", requireAuth, async (req, res): Promise<void
       ? req.body.name.trim()
       : folder.name;
 
+  const personContext: string | undefined =
+    typeof req.body?.context === "string" && req.body.context.trim()
+      ? req.body.context.trim()
+      : undefined;
+
   await db
     .update(foldersTable)
     .set({ researchStatus: "researching" })
@@ -134,7 +139,7 @@ router.post("/folders/:id/research", requireAuth, async (req, res): Promise<void
 
   (async () => {
     try {
-      const results = await researchPerson(personName);
+      const results = await researchPerson(personName, personContext);
       logger.info({ folderId: folder.id, name: personName, count: results.length }, "Research results ready, starting ingestion");
 
       for (const result of results) {

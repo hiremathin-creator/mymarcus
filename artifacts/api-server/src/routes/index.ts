@@ -6,6 +6,7 @@ import conversationsRouter from "./conversations";
 import meRouter from "./me";
 import foldersRouter from "./folders";
 import folderAssignmentsRouter from "./folderAssignments";
+import peopleRouter from "./people";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(documentsRouter);
 router.use(conversationsRouter);
 router.use(foldersRouter);
 router.use(folderAssignmentsRouter);
+router.use(peopleRouter);
 
 export default router;

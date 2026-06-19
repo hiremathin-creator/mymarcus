@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import {
   ArrowRight, ChevronLeft, User, Users,
   Youtube, Newspaper, BookOpen, MoreHorizontal, CheckCircle2,
+  Loader2, Globe,
 } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -20,8 +21,17 @@ import {
   ContentUpload,
 } from "@/components/upload-forms";
 import { useToast } from "@/hooks/use-toast";
+import { searchPeople, type PersonCandidate } from "@workspace/api-client-react";
 
+// Step 1  → enter name
+// Step 1b → disambiguate (sub-step, no dot change)
+// Step 2  → pick content type
+// Step 3  → upload
 type Step = 1 | 2 | 3;
+type DisambigState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "results"; candidates: PersonCandidate[] };
 
 const CONTENT_TYPES: {
   id: Category;
@@ -104,6 +114,7 @@ export function AddPersonWizard() {
 
   const [step, setStep] = useState<Step>(1);
   const [name, setName] = useState("");
+  const [disambig, setDisambig] = useState<DisambigState>({ status: "idle" });
   const [createdFolderId, setCreatedFolderId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   const [uploadedDocIds, setUploadedDocIds] = useState<number[]>([]);
@@ -111,6 +122,7 @@ export function AddPersonWizard() {
   const resetWizard = () => {
     setStep(1);
     setName("");
+    setDisambig({ status: "idle" });
     setCreatedFolderId(null);
     setSelectedCategory(null);
     setUploadedDocIds([]);
@@ -141,13 +153,44 @@ export function AddPersonWizard() {
     }
   };
 
+  /** Create folder and advance, optionally with a context string to anchor research */
+  const confirmPerson = async (context?: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const id = await addFolder(trimmed, context);
+    setCreatedFolderId(id);
+    setDisambig({ status: "idle" });
+    setStep(2);
+  };
+
   const handleStep1Submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const id = await addFolder(trimmed);
-    setCreatedFolderId(id);
-    setStep(2);
+
+    setDisambig({ status: "loading" });
+
+    try {
+      const candidates = await searchPeople({ query: trimmed });
+      if (candidates.length > 0) {
+        setDisambig({ status: "results", candidates });
+      } else {
+        // No candidates — just proceed
+        await confirmPerson(undefined);
+      }
+    } catch {
+      // Search failed — skip disambiguation and proceed
+      await confirmPerson(undefined);
+    }
+  };
+
+  const handlePickCandidate = async (candidate: PersonCandidate) => {
+    // Build a context string from title + description to anchor the Exa queries
+    const context = [candidate.title, candidate.description]
+      .filter(Boolean)
+      .join(" — ")
+      .slice(0, 300);
+    await confirmPerson(context);
   };
 
   const handlePickType = (category: Category) => {
@@ -156,9 +199,6 @@ export function AddPersonWizard() {
     setStep(3);
   };
 
-  // Called when an upload component finishes successfully.
-  // Assignment happens here immediately — correctness must not depend on the
-  // user clicking "Done" (backdrop close / skip / back all stay safe).
   const handleUploadDone = (docIds: number[]) => {
     if (!createdFolderId || !selectedCategory || docIds.length === 0) return;
     assignToFolder(docIds, createdFolderId);
@@ -172,55 +212,136 @@ export function AddPersonWizard() {
 
   const personName = name.trim();
   const selectedType = CONTENT_TYPES.find(t => t.id === selectedCategory);
+  const isDisambigLoading = disambig.status === "loading";
+  const isDisambigResults = disambig.status === "results";
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-md p-0 gap-0 overflow-hidden [&>button:first-of-type]:hidden">
         <div className="p-7">
 
-          {/* ── STEP 1: Name ── */}
+          {/* ── STEP 1: Name (+ inline disambiguation) ── */}
           {step === 1 && (
             <div>
-              <div className="flex justify-center mb-6">
-                <div className="h-11 w-11 rounded-full bg-primary/10 flex items-center justify-center">
-                  <Users className="h-5 w-5 text-primary/60" />
-                </div>
-              </div>
+              {/* Name input phase */}
+              {!isDisambigResults && (
+                <>
+                  <div className="flex justify-center mb-6">
+                    <div className="h-11 w-11 rounded-full bg-primary/10 flex items-center justify-center">
+                      <Users className="h-5 w-5 text-primary/60" />
+                    </div>
+                  </div>
 
-              <h2 className="font-serif text-xl text-foreground text-center mb-1">
-                Who are you adding?
-              </h2>
-              <p className="text-sm text-muted-foreground text-center font-sans mb-7">
-                A mentor, founder, thinker — or anyone you want to learn from.
-              </p>
+                  <h2 className="font-serif text-xl text-foreground text-center mb-1">
+                    Who are you adding?
+                  </h2>
+                  <p className="text-sm text-muted-foreground text-center font-sans mb-7">
+                    A mentor, founder, thinker — or anyone you want to learn from.
+                  </p>
 
-              <form onSubmit={handleStep1Submit} className="space-y-3">
-                <input
-                  autoFocus
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  placeholder="e.g. Paul Graham, my dad, myself…"
-                  className="w-full bg-background border border-border focus:border-primary/50 rounded-lg px-4 py-3 text-foreground placeholder:text-muted-foreground/40 font-sans text-sm outline-none transition-colors focus:ring-1 focus:ring-primary/30"
-                />
-                <Button
-                  type="submit"
-                  disabled={!name.trim()}
-                  className="w-full gap-2"
-                >
-                  Continue
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </form>
+                  <form onSubmit={handleStep1Submit} className="space-y-3">
+                    <input
+                      autoFocus
+                      value={name}
+                      onChange={e => setName(e.target.value)}
+                      placeholder="e.g. Paul Graham, my dad, myself…"
+                      disabled={isDisambigLoading}
+                      className="w-full bg-background border border-border focus:border-primary/50 rounded-lg px-4 py-3 text-foreground placeholder:text-muted-foreground/40 font-sans text-sm outline-none transition-colors focus:ring-1 focus:ring-primary/30 disabled:opacity-50"
+                    />
+                    <Button
+                      type="submit"
+                      disabled={!name.trim() || isDisambigLoading}
+                      className="w-full gap-2"
+                    >
+                      {isDisambigLoading ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Looking up…
+                        </>
+                      ) : (
+                        <>
+                          Continue
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      )}
+                    </Button>
+                  </form>
 
-              <div className="flex justify-center mt-4">
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  className="text-xs font-sans text-muted-foreground/50 hover:text-muted-foreground transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
+                  <div className="flex justify-center mt-4">
+                    <button
+                      type="button"
+                      onClick={handleClose}
+                      className="text-xs font-sans text-muted-foreground/50 hover:text-muted-foreground transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {/* Disambiguation phase */}
+              {isDisambigResults && disambig.status === "results" && (
+                <>
+                  <div className="flex items-center gap-3 mb-5">
+                    <button
+                      type="button"
+                      onClick={() => setDisambig({ status: "idle" })}
+                      className="p-1.5 -ml-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <div>
+                      <p className="font-serif text-base text-foreground leading-tight">
+                        Which {personName}?
+                      </p>
+                      <p className="text-xs font-sans text-muted-foreground mt-0.5">
+                        Pick the right person so we fetch the right content
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+                    {disambig.candidates.map((c, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => handlePickCandidate(c)}
+                        className="group w-full text-left px-4 py-3 rounded-xl border border-border/50 bg-card/30 hover:border-primary/40 hover:bg-primary/5 transition-all"
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="h-7 w-7 rounded-lg bg-muted/50 flex items-center justify-center shrink-0 mt-0.5">
+                            <Globe className="h-3.5 w-3.5 text-muted-foreground/50" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-serif text-sm text-foreground leading-snug line-clamp-1">
+                              {c.title}
+                            </p>
+                            {c.description && (
+                              <p className="text-xs font-sans text-muted-foreground mt-0.5 leading-snug line-clamp-2">
+                                {c.description}
+                              </p>
+                            )}
+                            <p className="text-[10px] font-sans text-muted-foreground/50 mt-1">
+                              {c.domain}
+                            </p>
+                          </div>
+                          <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/30 shrink-0 mt-1 opacity-0 group-hover:opacity-100 transition-opacity" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex justify-center mt-4">
+                    <button
+                      type="button"
+                      onClick={() => confirmPerson(undefined)}
+                      className="text-xs font-sans text-muted-foreground/50 hover:text-muted-foreground transition-colors underline underline-offset-2"
+                    >
+                      None of these — just search by name
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -288,7 +409,6 @@ export function AddPersonWizard() {
           {/* ── STEP 3: Upload UI ── */}
           {step === 3 && selectedCategory && createdFolderId && (
             <div>
-              {/* Header */}
               <div className="flex items-center gap-3 mb-6">
                 <button
                   type="button"
@@ -312,7 +432,6 @@ export function AddPersonWizard() {
                 </div>
               </div>
 
-              {/* Upload form */}
               <div className="overflow-y-auto max-h-[55vh] pr-0.5">
                 {selectedCategory === "youtube" && (
                   <YouTubeUpload onDone={handleUploadDone} />
@@ -328,7 +447,6 @@ export function AddPersonWizard() {
                 )}
               </div>
 
-              {/* Footer: Done / Skip */}
               <div className="flex items-center justify-between mt-5 pt-4 border-t border-border/30">
                 <button
                   type="button"

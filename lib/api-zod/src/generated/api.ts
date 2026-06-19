@@ -367,6 +367,21 @@ export const DeleteFolderParams = zod.object({
 });
 
 /**
+ * @summary Search for person candidates to help disambiguate who to research
+ */
+export const SearchPeopleBody = zod.object({
+  query: zod.string(),
+});
+
+export const SearchPeopleResponseItem = zod.object({
+  title: zod.string(),
+  description: zod.string(),
+  url: zod.string(),
+  domain: zod.string(),
+});
+export const SearchPeopleResponse = zod.array(SearchPeopleResponseItem);
+
+/**
  * @summary Auto-research a person by name and ingest web content into their folder
  */
 export const ResearchFolderParams = zod.object({
@@ -375,6 +390,12 @@ export const ResearchFolderParams = zod.object({
 
 export const ResearchFolderBody = zod.object({
   name: zod.string().optional(),
+  context: zod
+    .string()
+    .optional()
+    .describe(
+      'Additional context about who this person is (e.g. \"DoorDash executive, formerly Facebook\") to anchor research queries',
+    ),
 });
 
 /**

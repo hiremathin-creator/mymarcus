@@ -212,8 +212,21 @@ export interface RenameFolderBody {
   name: string;
 }
 
+export interface SearchPeopleBody {
+  query: string;
+}
+
+export interface PersonCandidate {
+  title: string;
+  description: string;
+  url: string;
+  domain: string;
+}
+
 export interface ResearchFolderBody {
   name?: string;
+  /** Additional context about who this person is (e.g. "DoorDash executive, formerly Facebook") to anchor research queries */
+  context?: string;
 }
 
 export interface ResearchFolderResponse {
