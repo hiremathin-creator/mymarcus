@@ -8,6 +8,8 @@ import {
   getListDocumentsQueryKey,
   getListConversationsQueryKey,
   getListFolderAssignmentsQueryKey,
+  getListFoldersQueryKey,
+  researchFolder as researchFolderApi,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -161,13 +163,15 @@ function SortableFolderCard({
   onFolderClick,
   onRenameOpen,
   onDeleteOpen,
+  onRefreshResearch,
 }: {
-  folder: { id: string; name: string; createdAt: string };
+  folder: { id: string; name: string; researchStatus: "idle" | "researching"; createdAt: string };
   count: number;
   processingCount: number;
   onFolderClick: (id: string) => void;
   onRenameOpen: (folder: { id: string; name: string }) => void;
   onDeleteOpen: (folder: { id: string; name: string }) => void;
+  onRefreshResearch: (folder: { id: string; name: string; researchStatus: "idle" | "researching" }) => void;
 }) {
   const {
     attributes,
@@ -185,9 +189,10 @@ function SortableFolderCard({
     zIndex: isDragging ? 10 : undefined,
   };
 
+  const isRefreshing = folder.researchStatus === "researching";
   const ageMs = new Date().getTime() - new Date(folder.createdAt).getTime();
-  const isFindingSources = count === 0 && ageMs < 2 * 60 * 1000;
-  const isIndexing = processingCount > 0;
+  const isFindingSources = (count === 0 && ageMs < 2 * 60 * 1000) || isRefreshing;
+  const isIndexing = !isRefreshing && processingCount > 0;
   const indexedCount = count - processingCount;
 
   return (
@@ -232,6 +237,14 @@ function SortableFolderCard({
               >
                 <Pencil className="h-3.5 w-3.5" />
                 Rename
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="gap-2 cursor-pointer"
+                onClick={() => onRefreshResearch(folder)}
+                disabled={isRefreshing}
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} />
+                Refresh research
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -279,7 +292,7 @@ function PeopleHubView({
   onRenameFolder,
   onDeleteFolder,
 }: {
-  folders: { id: string; name: string; createdAt: string }[];
+  folders: { id: string; name: string; researchStatus: "idle" | "researching"; createdAt: string }[];
   isLoading: boolean;
   allDocs: DocItem[];
   docFolderMap: Record<number, string[]>;
@@ -290,6 +303,7 @@ function PeopleHubView({
   onDeleteFolder: (id: string) => void;
 }) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [renamingFolder, setRenamingFolder] = useState<{ id: string; name: string } | null>(null);
   const [renameInput, setRenameInput] = useState("");
   const [deletingFolder, setDeletingFolder] = useState<{ id: string; name: string } | null>(null);
@@ -298,7 +312,7 @@ function PeopleHubView({
   const { orderedIds, setOrder } = useFolderOrder(folderIds);
   const orderedFolders = orderedIds
     .map(id => folders.find(f => f.id === id))
-    .filter((f): f is { id: string; name: string; createdAt: string } => f !== undefined);
+    .filter((f): f is { id: string; name: string; researchStatus: "idle" | "researching"; createdAt: string } => f !== undefined);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -346,6 +360,18 @@ function PeopleHubView({
     onDeleteFolder(deletingFolder.id);
     toast({ title: "Deleted", description: `"${deletingFolder.name}" has been removed.` });
     setDeletingFolder(null);
+  };
+
+  const handleRefreshResearch = (folder: { id: string; name: string; researchStatus: "idle" | "researching" }) => {
+    if (folder.researchStatus === "researching") return;
+    toast({ title: "Refreshing research", description: `Finding new content for ${folder.name}…` });
+    researchFolderApi(Number(folder.id), { name: folder.name })
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: getListFoldersQueryKey() });
+      })
+      .catch(() => {
+        toast({ title: "Research failed", description: `Could not refresh research for ${folder.name}.`, variant: "destructive" });
+      });
   };
 
   if (isLoading) {
@@ -442,6 +468,7 @@ function PeopleHubView({
                 onFolderClick={onFolderClick}
                 onRenameOpen={handleRenameOpen}
                 onDeleteOpen={setDeletingFolder}
+                onRefreshResearch={handleRefreshResearch}
               />
             ))}
           </div>

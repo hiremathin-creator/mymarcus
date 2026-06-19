@@ -6,6 +6,7 @@ export const foldersTable = pgTable("folders", {
   id: serial("id").primaryKey(),
   userId: text("user_id").notNull(),
   name: text("name").notNull(),
+  researchStatus: text("research_status").notNull().default("idle").$type<"idle" | "researching">(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

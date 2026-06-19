@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNotNull } from "drizzle-orm";
 import { db, foldersTable, documentsTable, documentFolderAssignmentsTable, mentorsTable } from "@workspace/db";
 import { requireAuth } from "../middlewares/requireAuth";
 import {
@@ -125,6 +125,11 @@ router.post("/folders/:id/research", requireAuth, async (req, res): Promise<void
       ? req.body.name.trim()
       : folder.name;
 
+  await db
+    .update(foldersTable)
+    .set({ researchStatus: "researching" })
+    .where(eq(foldersTable.id, folder.id));
+
   res.status(202).json({ started: true, count: 0 });
 
   (async () => {
@@ -143,6 +148,11 @@ router.post("/folders/:id/research", requireAuth, async (req, res): Promise<void
       logger.info({ folderId: folder.id, name: personName, count: results.length }, "Research ingestion complete");
     } catch (err) {
       logger.error({ err, folderId: folder.id }, "Research background job failed");
+    } finally {
+      await db
+        .update(foldersTable)
+        .set({ researchStatus: "idle" })
+        .where(eq(foldersTable.id, folder.id));
     }
   })();
 });
@@ -159,6 +169,18 @@ async function ingestResearchResult(
   if (result.type === "youtube") sourceType = "youtube";
   else if (result.type === "twitter") sourceType = "twitter";
   else sourceType = "url";
+
+  // Deduplicate by sourceUrl — skip if already ingested
+  const [existing] = await db
+    .select({ id: documentsTable.id })
+    .from(documentsTable)
+    .where(and(eq(documentsTable.mentorId, mentorId), eq(documentsTable.sourceUrl, result.url), isNotNull(documentsTable.sourceUrl)))
+    .limit(1);
+
+  if (existing) {
+    logger.info({ documentId: existing.id, url: result.url }, "Skipping already-ingested URL");
+    return;
+  }
 
   const [doc] = await db
     .insert(documentsTable)

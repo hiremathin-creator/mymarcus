@@ -1071,6 +1071,9 @@ components:
           type: string
         name:
           type: string
+        researchStatus:
+          type: string
+          enum: [idle, researching]
         createdAt:
           type: string
           format: date-time
@@ -1078,6 +1081,7 @@ components:
         - id
         - userId
         - name
+        - researchStatus
         - createdAt
 
     CreateFolderBody:

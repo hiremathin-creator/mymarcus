@@ -328,6 +328,7 @@ export const ListFoldersResponseItem = zod.object({
   id: zod.number(),
   userId: zod.string(),
   name: zod.string(),
+  researchStatus: zod.enum(["idle", "researching"]),
   createdAt: zod.coerce.date(),
 });
 export const ListFoldersResponse = zod.array(ListFoldersResponseItem);
@@ -354,6 +355,7 @@ export const RenameFolderResponse = zod.object({
   id: zod.number(),
   userId: zod.string(),
   name: zod.string(),
+  researchStatus: zod.enum(["idle", "researching"]),
   createdAt: zod.coerce.date(),
 });
 

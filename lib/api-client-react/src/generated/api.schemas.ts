@@ -188,10 +188,19 @@ export interface BulkUpsertFolderAssignmentsBody {
   assignments: BulkUpsertFolderAssignmentsBodyAssignmentsItem[];
 }
 
+export type FolderItemResearchStatus =
+  (typeof FolderItemResearchStatus)[keyof typeof FolderItemResearchStatus];
+
+export const FolderItemResearchStatus = {
+  idle: "idle",
+  researching: "researching",
+} as const;
+
 export interface FolderItem {
   id: number;
   userId: string;
   name: string;
+  researchStatus: FolderItemResearchStatus;
   createdAt: string;
 }
 

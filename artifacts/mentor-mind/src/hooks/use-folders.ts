@@ -14,6 +14,7 @@ import {
 export interface Folder {
   id: string;
   name: string;
+  researchStatus: "idle" | "researching";
   createdAt: string;
 }
 
@@ -29,11 +30,24 @@ export const FoldersContext = createContext<FoldersContextValue | null>(null);
 
 export function FoldersProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const { data: raw = [], isLoading } = useListFolders();
+
+  const anyResearching = (raw: { researchStatus?: string }[]) =>
+    raw.some(f => f.researchStatus === "researching");
+
+  const { data: raw = [], isLoading } = useListFolders({
+    query: {
+      queryKey: getListFoldersQueryKey(),
+      refetchInterval: (query) => {
+        const data = (query.state.data ?? []) as { researchStatus?: string }[];
+        return anyResearching(data) ? 3000 : false;
+      },
+    },
+  });
 
   const folders: Folder[] = raw.map(f => ({
     id: String(f.id),
     name: f.name,
+    researchStatus: (f.researchStatus ?? "idle") as "idle" | "researching",
     createdAt: f.createdAt,
   }));
 
