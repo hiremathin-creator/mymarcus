@@ -21,7 +21,7 @@ export interface Folder {
 interface FoldersContextValue {
   folders: Folder[];
   isLoading: boolean;
-  addFolder: (name: string, context?: string) => Promise<string>;
+  addFolder: (name: string, context?: string, contextUrl?: string) => Promise<string>;
   renameFolder: (id: string, newName: string) => void;
   deleteFolder: (id: string) => void;
 }
@@ -51,10 +51,14 @@ export function FoldersProvider({ children }: { children: ReactNode }) {
     createdAt: f.createdAt,
   }));
 
-  const addFolder = async (name: string, context?: string): Promise<string> => {
+  const addFolder = async (name: string, context?: string, contextUrl?: string): Promise<string> => {
     const created = await createFolderApi({ name: name.trim() });
     await queryClient.invalidateQueries({ queryKey: getListFoldersQueryKey() });
-    researchFolderApi(created.id, { name: name.trim(), ...(context ? { context } : {}) }).catch(() => {});
+    researchFolderApi(created.id, {
+      name: name.trim(),
+      ...(context ? { context } : {}),
+      ...(contextUrl ? { contextUrl } : {}),
+    }).catch(() => {});
     return String(created.id);
   };
 

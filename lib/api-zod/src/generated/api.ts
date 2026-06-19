@@ -396,6 +396,12 @@ export const ResearchFolderBody = zod.object({
     .describe(
       'Additional context about who this person is (e.g. \"DoorDash executive, formerly Facebook\") to anchor research queries',
     ),
+  contextUrl: zod
+    .string()
+    .optional()
+    .describe(
+      "A canonical URL for this person (e.g. their Wikipedia or LinkedIn page) used as a seed for Exa findSimilar",
+    ),
 });
 
 /**

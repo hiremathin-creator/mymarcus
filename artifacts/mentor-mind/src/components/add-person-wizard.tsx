@@ -154,10 +154,10 @@ export function AddPersonWizard() {
   };
 
   /** Create folder and advance, optionally with a context string to anchor research */
-  const confirmPerson = async (context?: string) => {
+  const confirmPerson = async (context?: string, contextUrl?: string) => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    const id = await addFolder(trimmed, context);
+    const id = await addFolder(trimmed, context, contextUrl);
     setCreatedFolderId(id);
     setDisambig({ status: "idle" });
     setStep(2);
@@ -185,12 +185,11 @@ export function AddPersonWizard() {
   };
 
   const handlePickCandidate = async (candidate: PersonCandidate) => {
-    // Build a context string from title + description to anchor the Exa queries
     const context = [candidate.title, candidate.description]
       .filter(Boolean)
       .join(" — ")
       .slice(0, 300);
-    await confirmPerson(context);
+    await confirmPerson(context, candidate.url);
   };
 
   const handlePickType = (category: Category) => {
