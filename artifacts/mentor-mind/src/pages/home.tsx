@@ -157,12 +157,14 @@ function getCategoryAccent(cat: Category) {
 function SortableFolderCard({
   folder,
   count,
+  processingCount,
   onFolderClick,
   onRenameOpen,
   onDeleteOpen,
 }: {
   folder: { id: string; name: string; createdAt: string };
   count: number;
+  processingCount: number;
   onFolderClick: (id: string) => void;
   onRenameOpen: (folder: { id: string; name: string }) => void;
   onDeleteOpen: (folder: { id: string; name: string }) => void;
@@ -183,9 +185,10 @@ function SortableFolderCard({
     zIndex: isDragging ? 10 : undefined,
   };
 
-  const isResearching =
-    count === 0 &&
-    new Date().getTime() - new Date(folder.createdAt).getTime() < 2 * 60 * 1000;
+  const ageMs = new Date().getTime() - new Date(folder.createdAt).getTime();
+  const isFindingSources = count === 0 && ageMs < 2 * 60 * 1000;
+  const isIndexing = processingCount > 0;
+  const indexedCount = count - processingCount;
 
   return (
     <div
@@ -208,7 +211,7 @@ function SortableFolderCard({
           >
             <GripVertical className="h-3.5 w-3.5" />
           </button>
-          {count > 0 && (
+          {count > 0 && !isIndexing && (
             <span className="text-xs font-sans text-muted-foreground group-hover:opacity-0 transition-opacity">
               {count}
             </span>
@@ -244,10 +247,15 @@ function SortableFolderCard({
       </div>
       <div>
         <p className="font-serif text-sm font-medium text-foreground">{folder.name}</p>
-        {isResearching ? (
+        {isFindingSources ? (
           <p className="flex items-center gap-1 text-[10px] font-sans text-primary/60 mt-0.5">
             <Loader2 className="h-2.5 w-2.5 animate-spin" />
             Researching…
+          </p>
+        ) : isIndexing ? (
+          <p className="flex items-center gap-1 text-[10px] font-sans text-amber-500/80 mt-0.5">
+            <Loader2 className="h-2.5 w-2.5 animate-spin" />
+            Indexing {indexedCount} / {count} sources
           </p>
         ) : (
           <p className="text-[10px] font-sans text-muted-foreground/50 mt-0.5">
@@ -311,6 +319,14 @@ function PeopleHubView({
 
   const getCount = (folderId: string) =>
     Object.values(docFolderMap).filter(fids => fids.includes(folderId)).length;
+
+  const getProcessingCount = (folderId: string) =>
+    Object.entries(docFolderMap)
+      .filter(([, fids]) => fids.includes(folderId))
+      .filter(([docId]) => {
+        const doc = allDocs.find(d => d.id === Number(docId));
+        return doc?.status === "processing";
+      }).length;
 
   const handleRenameOpen = (folder: { id: string; name: string }) => {
     setRenamingFolder(folder);
@@ -422,6 +438,7 @@ function PeopleHubView({
                 key={folder.id}
                 folder={folder}
                 count={getCount(folder.id)}
+                processingCount={getProcessingCount(folder.id)}
                 onFolderClick={onFolderClick}
                 onRenameOpen={handleRenameOpen}
                 onDeleteOpen={setDeletingFolder}
@@ -1338,7 +1355,17 @@ export default function Home() {
   const activeFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
 
   const { data: documents, isLoading: docsLoading } = useListDocuments(mentorId ?? 0, {
-    query: { queryKey: getListDocumentsQueryKey(mentorId ?? 0), enabled: !!mentorId }
+    query: {
+      queryKey: getListDocumentsQueryKey(mentorId ?? 0),
+      enabled: !!mentorId,
+      refetchInterval: (query) => {
+        const docs = query.state.data;
+        if (Array.isArray(docs) && docs.some((d: { status: string }) => d.status === "processing")) {
+          return 3000;
+        }
+        return false;
+      },
+    }
   });
 
   const { data: conversations, isLoading: convsLoading } = useListConversations(mentorId ?? 0, {
