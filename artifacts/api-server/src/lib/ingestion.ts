@@ -140,37 +140,170 @@ async function fetchYoutubePageMetadata(
   return { title, channelName, description };
 }
 
+/**
+ * Primary transcript method: Exa content API.
+ * Exa uses its own crawler infrastructure and is NOT blocked by YouTube's
+ * cloud-IP restrictions. Returns full page text including the Transcript section.
+ */
+async function fetchTranscriptViaExa(url: string): Promise<{ content: string; title?: string; channelName?: string }> {
+  const apiKey = process.env.EXA_API_KEY;
+  if (!apiKey) throw new Error("EXA_API_KEY is not set");
+
+  const res = await fetch("https://api.exa.ai/contents", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-api-key": apiKey },
+    body: JSON.stringify({ ids: [url], text: true, livecrawl: "always" }),
+  });
+
+  if (!res.ok) throw new Error(`Exa contents API returned ${res.status}`);
+
+  const data = (await res.json()) as {
+    results?: Array<{ text?: string; title?: string; author?: string }>;
+  };
+
+  const result = data.results?.[0];
+  const text = result?.text?.trim();
+  if (!text) throw new Error("Exa returned no text content for this YouTube URL");
+
+  return {
+    content: text,
+    title: result?.title ?? undefined,
+    channelName: result?.author ?? undefined,
+  };
+}
+
+/**
+ * Innertube API fallback — uses YouTube's internal mobile API endpoint.
+ * Less aggressively blocked than web-page scraping, but still subject to
+ * YouTube's cloud-IP restrictions.
+ */
+async function fetchTranscriptViaInnertube(videoId: string): Promise<string> {
+  // Use the TVHTML5 client — it bypasses most consent/bot-check gates
+  const playerRes = await fetch("https://www.youtube.com/youtubei/v1/player", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent":
+        "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+      "X-YouTube-Client-Name": "7",
+      "X-YouTube-Client-Version": "7.20240101.00.00",
+      "Origin": "https://www.youtube.com",
+      "Referer": `https://www.youtube.com/watch?v=${videoId}`,
+    },
+    body: JSON.stringify({
+      videoId,
+      context: {
+        client: {
+          clientName: "TVHTML5",
+          clientVersion: "7.20240101.00.00",
+          hl: "en",
+          gl: "US",
+        },
+      },
+    }),
+  });
+
+  if (!playerRes.ok) {
+    throw new Error(`Innertube player API returned ${playerRes.status}`);
+  }
+
+  const playerData = (await playerRes.json()) as {
+    captions?: {
+      playerCaptionsTracklistRenderer?: {
+        captionTracks?: Array<{ baseUrl: string; languageCode: string; kind?: string }>;
+      };
+    };
+  };
+
+  const tracks =
+    playerData?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
+
+  if (tracks.length === 0) {
+    throw new Error("No caption tracks found in Innertube player response");
+  }
+
+  // Prefer English; accept any auto-generated (asr) track; fall back to first track
+  const track =
+    tracks.find((t) => t.languageCode === "en") ??
+    tracks.find((t) => t.languageCode?.startsWith("en")) ??
+    tracks.find((t) => t.kind === "asr") ??
+    tracks[0];
+
+  // json3 format gives us structured caption events
+  const captionRes = await fetch(`${track.baseUrl}&fmt=json3`);
+  if (!captionRes.ok) {
+    throw new Error(`Caption fetch returned ${captionRes.status}`);
+  }
+
+  const captionData = (await captionRes.json()) as {
+    events?: Array<{ segs?: Array<{ utf8: string }> }>;
+  };
+
+  const text = (captionData.events ?? [])
+    .filter((e) => e.segs)
+    .flatMap((e) => e.segs!.map((s) => s.utf8))
+    .filter((s) => s && s !== "\n")
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!text) throw new Error("Innertube caption data was empty after parsing");
+  return text;
+}
+
 export async function scrapeYoutube(
   url: string
 ): Promise<{ content: string; title: string; channelName: string | undefined }> {
-  const { YoutubeTranscript } = await import("youtube-transcript");
   const urlObj = new URL(url);
   const videoId = urlObj.searchParams.get("v") ?? urlObj.pathname.split("/").pop();
   if (!videoId) throw new Error("Could not extract YouTube video ID from URL");
 
-  // --- Primary path: full transcript ---
-  let transcriptError: unknown;
+  // --- Path 1: Exa content API (not blocked by YouTube's cloud-IP restrictions) ---
+  let lastError: unknown;
   try {
-    const transcriptItems = await YoutubeTranscript.fetchTranscript(videoId);
-    if (!transcriptItems || transcriptItems.length === 0) {
-      throw new Error("No transcript available for this YouTube video");
-    }
+    const { content, title: exaTitle, channelName: exaChannel } = await fetchTranscriptViaExa(url);
+    // Prefer Exa's extracted title/channel; fall back to oEmbed for any gaps
+    const { title: metaTitle, channelName: metaChannel } = await fetchYoutubePageMetadata(url, videoId);
+    return {
+      content,
+      title: exaTitle ?? metaTitle,
+      channelName: exaChannel ?? metaChannel,
+    };
+  } catch (err) {
+    lastError = err;
+    logger.warn({ err, videoId }, "Exa transcript fetch failed — trying Innertube fallback");
+  }
 
-    const content = transcriptItems.map((item) => item.text).join(" ");
-
-    // Fetch metadata (best-effort)
+  // --- Path 2: Innertube API ---
+  try {
+    const content = await fetchTranscriptViaInnertube(videoId);
     const { title, channelName } = await fetchYoutubePageMetadata(url, videoId);
     return { content, title, channelName };
   } catch (err) {
-    transcriptError = err;
+    lastError = err;
+    logger.warn({ err, videoId }, "Innertube transcript fetch failed — trying youtube-transcript fallback");
   }
 
-  // --- Fallback: page metadata (title + description) ---
+  // --- Path 3: youtube-transcript package (web-page scrape) ---
+  try {
+    const { YoutubeTranscript } = await import("youtube-transcript");
+    const transcriptItems = await YoutubeTranscript.fetchTranscript(videoId);
+    if (!transcriptItems || transcriptItems.length === 0) {
+      throw new Error("No transcript items returned");
+    }
+    const content = transcriptItems.map((item) => item.text).join(" ");
+    const { title, channelName } = await fetchYoutubePageMetadata(url, videoId);
+    return { content, title, channelName };
+  } catch (err) {
+    lastError = err;
+    logger.warn({ err, videoId }, "youtube-transcript fallback failed — trying page metadata");
+  }
+
+  // --- Path 3: page metadata (title + description) ---
   const { title, channelName, description } = await fetchYoutubePageMetadata(url, videoId);
 
   if (!description) {
-    // Nothing useful — surface the original transcript error
-    throw transcriptError;
+    throw lastError;
   }
 
   const content = [
@@ -179,9 +312,9 @@ export async function scrapeYoutube(
     "",
     `Description:\n${description}`,
     "",
-    "[Note: This video does not have a transcript available. The above description was indexed instead.]",
+    "[Note: This video's transcript could not be retrieved. The above title and description were indexed instead.]",
   ]
-    .filter((line) => line !== undefined)
+    .filter(Boolean)
     .join("\n");
 
   return { content, title, channelName };
