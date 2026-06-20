@@ -1,6 +1,123 @@
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ArrowRight, BookOpen } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
+
+function TypingDots() {
+  return (
+    <div className="flex items-center gap-1 px-4 py-3.5">
+      {[0, 1, 2].map((i) => (
+        <motion.span
+          key={i}
+          className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40"
+          animate={{ y: [0, -4, 0] }}
+          transition={{ duration: 0.6, repeat: Infinity, delay: i * 0.15, ease: "easeInOut" }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function DemoConversation() {
+  const [phase, setPhase] = useState<"question" | "typing" | "answer">("question");
+
+  useEffect(() => {
+    const t1 = setTimeout(() => setPhase("typing"), 900);
+    const t2 = setTimeout(() => setPhase("answer"), 2600);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, []);
+
+  return (
+    <div className="px-5 py-6 space-y-6">
+
+      {/* User question — slides in from right */}
+      <motion.div
+        className="flex justify-end"
+        initial={{ opacity: 0, x: 16 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.45, ease: "easeOut" }}
+      >
+        <div className="max-w-[88%] rounded-2xl rounded-tr-sm bg-primary/[0.12] border border-primary/20 px-4 py-3.5">
+          <p className="font-sans text-sm text-foreground/90 leading-relaxed">
+            I'm a second time founder determined to build something truly massive this time. But I don't think the ecosystem I live in supports outsized ambitions. What do I do?
+          </p>
+        </div>
+      </motion.div>
+
+      {/* Answer row */}
+      <div className="flex gap-3 items-start">
+        {/* MM avatar — always visible as placeholder */}
+        <div className="shrink-0 h-8 w-8 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center text-[10px] font-serif font-bold text-primary/80 mt-0.5">
+          MM
+        </div>
+
+        <div className="flex-1 space-y-3 min-w-0">
+          {/* Typing indicator */}
+          <AnimatePresence>
+            {phase === "typing" && (
+              <motion.div
+                className="rounded-2xl rounded-tl-sm bg-card border border-border/50 w-fit"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.25 }}
+              >
+                <TypingDots />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Answer + citations */}
+          <AnimatePresence>
+            {phase === "answer" && (
+              <motion.div
+                className="space-y-3"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, ease: "easeOut" }}
+              >
+                <div className="rounded-2xl rounded-tl-sm bg-card border border-border/50 px-4 py-4 space-y-3">
+                  <p className="font-sans text-sm text-foreground/90 leading-relaxed">
+                    You already know the answer. The question is whether you're willing to act on it.
+                  </p>
+                  <p className="font-sans text-sm text-foreground/90 leading-relaxed">
+                    In "Cities and Ambition" I wrote that every city sends an implicit ambient message — and most cities aren't sending yours. New York says make more money. LA says be more famous. The Valley says be more powerful, technically. That's a different kind of ambition, and it's in the air. The founders you bump into at coffee shops are working on the same scale of thing you want to work on. That stops feeling like ambition after a while — it starts feeling like the baseline.
+                  </p>
+                  <p className="font-sans text-sm text-foreground/90 leading-relaxed">
+                    You can't manufacture that environment. You can only move to where it already exists. If the ecosystem you're in doesn't support outsized ambitions, it won't start. The compounding effect of being around the right people is the whole game at the early stage.
+                  </p>
+                </div>
+
+                {/* Citation chips */}
+                <motion.div
+                  className="flex flex-wrap gap-2"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.3, duration: 0.4 }}
+                >
+                  <div className="flex items-center gap-1.5 rounded-full border border-border/50 bg-background/60 px-3 py-1.5">
+                    <BookOpen className="h-3 w-3 text-primary/50 shrink-0" />
+                    <span className="font-sans text-[11px] text-muted-foreground/70 whitespace-nowrap">
+                      Paul Graham — "Cities and Ambition" (2008)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 rounded-full border border-border/50 bg-background/60 px-3 py-1.5">
+                    <BookOpen className="h-3 w-3 text-primary/50 shrink-0" />
+                    <span className="font-sans text-[11px] text-muted-foreground/70 whitespace-nowrap">
+                      Paul Graham — "Why to Move to a Hub" (2009)
+                    </span>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+
+    </div>
+  );
+}
 
 export default function Landing() {
   return (
@@ -49,13 +166,13 @@ export default function Landing() {
         <div className="max-w-2xl w-full">
           <div className="rounded-2xl border border-border/50 bg-card/60 overflow-hidden shadow-2xl shadow-black/30">
 
-            {/* Card header — simulated workspace */}
+            {/* Card header */}
             <div className="px-5 py-3 border-b border-border/30 flex items-center gap-3 bg-card/40">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-900/40 border border-amber-700/30 text-[11px] font-serif font-bold text-amber-500/80 shrink-0">
                 PG
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-sans font-semibold text-foreground">Paul Graham</p>
+                <p className="text-xs font-sans font-semibold text-foreground">Ask Paul Graham</p>
                 <p className="text-[10px] font-sans text-muted-foreground/50">219 essays · 12 talks indexed</p>
               </div>
               <div className="flex items-center gap-1">
@@ -64,55 +181,7 @@ export default function Landing() {
               </div>
             </div>
 
-            {/* Conversation */}
-            <div className="px-5 py-6 space-y-6">
-
-              {/* User question — right aligned */}
-              <div className="flex justify-end">
-                <div className="max-w-[88%] rounded-2xl rounded-tr-sm bg-primary/[0.12] border border-primary/20 px-4 py-3.5">
-                  <p className="font-sans text-sm text-foreground/90 leading-relaxed">
-                    I'm a second time founder determined to build something truly massive this time. But I don't think the ecosystem I live in supports outsized ambitions. What do I do?
-                  </p>
-                </div>
-              </div>
-
-              {/* PG answer — left aligned */}
-              <div className="flex gap-3 items-start">
-                <div className="shrink-0 h-8 w-8 rounded-full bg-amber-900/40 border border-amber-700/30 flex items-center justify-center text-[11px] font-serif font-bold text-amber-500/80 mt-0.5">
-                  PG
-                </div>
-                <div className="flex-1 space-y-3 min-w-0">
-                  <div className="rounded-2xl rounded-tl-sm bg-card border border-border/50 px-4 py-4 space-y-3">
-                    <p className="font-sans text-sm text-foreground/90 leading-relaxed">
-                      You already know the answer. The question is whether you're willing to act on it.
-                    </p>
-                    <p className="font-sans text-sm text-foreground/90 leading-relaxed">
-                      In "Cities and Ambition" I wrote that every city sends an implicit ambient message — and most cities aren't sending yours. New York says make more money. LA says be more famous. The Valley says be more powerful, technically. That's a different kind of ambition, and it's in the air. The founders you bump into at coffee shops are working on the same scale of thing you want to work on. That stops feeling like ambition after a while — it starts feeling like the baseline.
-                    </p>
-                    <p className="font-sans text-sm text-foreground/90 leading-relaxed">
-                      You can't manufacture that environment. You can only move to where it already exists. If the ecosystem you're in doesn't support outsized ambitions, it won't start. The compounding effect of being around the right people is the whole game at the early stage.
-                    </p>
-                  </div>
-
-                  {/* Citation chips */}
-                  <div className="flex flex-wrap gap-2">
-                    <div className="flex items-center gap-1.5 rounded-full border border-border/50 bg-background/60 px-3 py-1.5">
-                      <BookOpen className="h-3 w-3 text-primary/50 shrink-0" />
-                      <span className="font-sans text-[11px] text-muted-foreground/70 whitespace-nowrap">
-                        Paul Graham — "Cities and Ambition" (2008)
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 rounded-full border border-border/50 bg-background/60 px-3 py-1.5">
-                      <BookOpen className="h-3 w-3 text-primary/50 shrink-0" />
-                      <span className="font-sans text-[11px] text-muted-foreground/70 whitespace-nowrap">
-                        Paul Graham — "Why to Move to a Hub" (2009)
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-            </div>
+            <DemoConversation />
           </div>
         </div>
 
