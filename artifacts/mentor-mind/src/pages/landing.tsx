@@ -99,13 +99,13 @@ export default function Landing() {
                     <div className="flex items-center gap-1.5 rounded-full border border-border/50 bg-background/60 px-3 py-1.5">
                       <BookOpen className="h-3 w-3 text-primary/50 shrink-0" />
                       <span className="font-sans text-[11px] text-muted-foreground/70 whitespace-nowrap">
-                        "Cities and Ambition" (2008)
+                        Paul Graham — "Cities and Ambition" (2008)
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 rounded-full border border-border/50 bg-background/60 px-3 py-1.5">
                       <BookOpen className="h-3 w-3 text-primary/50 shrink-0" />
                       <span className="font-sans text-[11px] text-muted-foreground/70 whitespace-nowrap">
-                        "Why to Move to a Hub" (2009)
+                        Paul Graham — "Why to Move to a Hub" (2009)
                       </span>
                     </div>
                   </div>
