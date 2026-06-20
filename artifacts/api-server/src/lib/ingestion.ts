@@ -86,6 +86,60 @@ export async function scrapeUrl(url: string): Promise<string> {
   return text;
 }
 
+async function fetchYoutubePageMetadata(
+  url: string,
+  videoId: string
+): Promise<{ title: string; channelName: string | undefined; description: string }> {
+  let title = `YouTube: ${videoId}`;
+  let channelName: string | undefined;
+  let description = "";
+
+  // oEmbed gives title + author (no API key required)
+  try {
+    const res = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { title?: string; author_name?: string };
+      if (data.title) title = data.title;
+      if (data.author_name) channelName = data.author_name;
+    }
+  } catch {
+    // best-effort
+  }
+
+  // Scrape og:description from the YouTube page HTML
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+        "Accept-Language": "en-US,en;q=0.9",
+      },
+    });
+    if (res.ok) {
+      const html = await res.text();
+      // Match og:description or description meta tag in either attribute order
+      const m =
+        html.match(/<meta\s+(?:name|property)="(?:og:description|description)"\s+content="([^"]*)"/) ??
+        html.match(/<meta\s+content="([^"]*)"\s+(?:name|property)="(?:og:description|description)"/);
+      if (m?.[1]) {
+        description = m[1]
+          .replace(/&amp;/g, "&")
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'")
+          .trim();
+      }
+    }
+  } catch {
+    // best-effort
+  }
+
+  return { title, channelName, description };
+}
+
 export async function scrapeYoutube(
   url: string
 ): Promise<{ content: string; title: string; channelName: string | undefined }> {
@@ -94,27 +148,41 @@ export async function scrapeYoutube(
   const videoId = urlObj.searchParams.get("v") ?? urlObj.pathname.split("/").pop();
   if (!videoId) throw new Error("Could not extract YouTube video ID from URL");
 
-  const transcriptItems = await YoutubeTranscript.fetchTranscript(videoId);
-  if (!transcriptItems || transcriptItems.length === 0) {
-    throw new Error("No transcript available for this YouTube video");
-  }
-
-  const content = transcriptItems.map((item) => item.text).join(" ");
-
-  // Try to fetch video metadata for title/channel
-  let title = `YouTube: ${videoId}`;
-  let channelName: string | undefined;
+  // --- Primary path: full transcript ---
+  let transcriptError: unknown;
   try {
-    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
-    const res = await fetch(oembedUrl);
-    if (res.ok) {
-      const data = (await res.json()) as { title?: string; author_name?: string };
-      if (data.title) title = data.title;
-      if (data.author_name) channelName = data.author_name;
+    const transcriptItems = await YoutubeTranscript.fetchTranscript(videoId);
+    if (!transcriptItems || transcriptItems.length === 0) {
+      throw new Error("No transcript available for this YouTube video");
     }
-  } catch {
-    // metadata fetch is best-effort
+
+    const content = transcriptItems.map((item) => item.text).join(" ");
+
+    // Fetch metadata (best-effort)
+    const { title, channelName } = await fetchYoutubePageMetadata(url, videoId);
+    return { content, title, channelName };
+  } catch (err) {
+    transcriptError = err;
   }
+
+  // --- Fallback: page metadata (title + description) ---
+  const { title, channelName, description } = await fetchYoutubePageMetadata(url, videoId);
+
+  if (!description) {
+    // Nothing useful — surface the original transcript error
+    throw transcriptError;
+  }
+
+  const content = [
+    `Title: ${title}`,
+    channelName ? `Channel: ${channelName}` : "",
+    "",
+    `Description:\n${description}`,
+    "",
+    "[Note: This video does not have a transcript available. The above description was indexed instead.]",
+  ]
+    .filter((line) => line !== undefined)
+    .join("\n");
 
   return { content, title, channelName };
 }
