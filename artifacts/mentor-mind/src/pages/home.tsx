@@ -792,7 +792,9 @@ function AlsoInBadges({ alsoIn }: { alsoIn: { id: string; name: string }[] }) {
 function GenericDocCard({ doc, icon, iconAccent, alsoIn = [] }: { doc: DocItem; icon: React.ReactNode; iconAccent: string; alsoIn?: { id: string; name: string }[] }) {
   const queryClient = useQueryClient();
   const { mentorId } = useWorkspace();
+  const deleteDoc = useDeleteDocument();
   const [retrying, setRetrying] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (!retrying || doc.status !== "processing") {
@@ -840,6 +842,29 @@ function GenericDocCard({ doc, icon, iconAccent, alsoIn = [] }: { doc: DocItem; 
           {doc.status === "ready" && <span className="text-[10px] font-sans text-emerald-500">Indexed</span>}
           {doc.status === "processing" && <span className="text-[10px] font-sans text-amber-500 animate-pulse">Processing…</span>}
           {doc.status === "failed" && <span className="text-[10px] font-sans text-destructive">Failed</span>}
+          {confirmDelete ? (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-sans text-muted-foreground">Delete?</span>
+              <button
+                onClick={() => deleteDoc.mutate({ id: doc.id }, {
+                  onSuccess: () => {
+                    queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+                    queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
+                  },
+                })}
+                disabled={deleteDoc.isPending}
+                className="text-[11px] font-sans text-destructive hover:underline disabled:opacity-50"
+              >Yes</button>
+              <button onClick={() => setConfirmDelete(false)} className="text-[11px] font-sans text-muted-foreground hover:underline">No</button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setConfirmDelete(true)}
+              className="p-1 rounded text-muted-foreground/30 hover:text-destructive hover:bg-destructive/10 transition-colors"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
       {doc.status === "failed" && formatIndexError(doc.errorMessage) && (
@@ -1038,11 +1063,13 @@ function TwitterDocExpanded({ doc, onDeleted, alsoIn = [] }: { doc: DocItem; onD
 function YoutubeDocCard({ doc, alsoIn = [] }: { doc: DocItem; alsoIn?: { id: string; name: string }[] }) {
   const queryClient = useQueryClient();
   const { mentorId } = useWorkspace();
+  const deleteDoc = useDeleteDocument();
   const [downloading, setDownloading] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [transcript, setTranscript] = useState<string | null>(null);
   const [loadingTranscript, setLoadingTranscript] = useState(false);
   const [reprocessing, setReprocessing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Poll the documents list every 5 s while this card triggered a re-process
   // and the doc is still in "processing" state. Stop once it's ready/failed.
@@ -1165,6 +1192,30 @@ ${paragraphs}
           )}
           <AlsoInBadges alsoIn={alsoIn} />
         </div>
+        {/* Delete control */}
+        {confirmDelete ? (
+          <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+            <span className="text-[11px] font-sans text-muted-foreground">Delete?</span>
+            <button
+              onClick={() => deleteDoc.mutate({ id: doc.id }, {
+                onSuccess: () => {
+                  queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+                  queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
+                },
+              })}
+              disabled={deleteDoc.isPending}
+              className="text-[11px] font-sans text-destructive hover:underline disabled:opacity-50"
+            >Yes</button>
+            <button onClick={() => setConfirmDelete(false)} className="text-[11px] font-sans text-muted-foreground hover:underline">No</button>
+          </div>
+        ) : (
+          <button
+            onClick={() => setConfirmDelete(true)}
+            className="shrink-0 mt-0.5 p-1 rounded text-muted-foreground/30 hover:text-destructive hover:bg-destructive/10 transition-colors"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Action bar — when indexed */}
@@ -1240,7 +1291,9 @@ ${paragraphs}
 function AudioDocCard({ doc, alsoIn = [] }: { doc: DocItem; alsoIn?: { id: string; name: string }[] }) {
   const queryClient = useQueryClient();
   const { mentorId } = useWorkspace();
+  const deleteDoc = useDeleteDocument();
   const [reprocessing, setReprocessing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Poll every 5 s while this card triggered a re-process and doc is still processing
   useEffect(() => {
@@ -1296,6 +1349,29 @@ function AudioDocCard({ doc, alsoIn = [] }: { doc: DocItem; alsoIn?: { id: strin
             {reprocessing
               ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
               : <RefreshCw className="h-3.5 w-3.5" />}
+          </button>
+        )}
+        {confirmDelete ? (
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[11px] font-sans text-muted-foreground">Delete?</span>
+            <button
+              onClick={() => deleteDoc.mutate({ id: doc.id }, {
+                onSuccess: () => {
+                  queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId ?? 0) });
+                  queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
+                },
+              })}
+              disabled={deleteDoc.isPending}
+              className="text-[11px] font-sans text-destructive hover:underline disabled:opacity-50"
+            >Yes</button>
+            <button onClick={() => setConfirmDelete(false)} className="text-[11px] font-sans text-muted-foreground hover:underline">No</button>
+          </div>
+        ) : (
+          <button
+            onClick={() => setConfirmDelete(true)}
+            className="shrink-0 flex items-center justify-center h-8 w-8 rounded-lg text-muted-foreground/30 hover:text-destructive hover:bg-destructive/10 transition-colors"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
           </button>
         )}
       </div>
