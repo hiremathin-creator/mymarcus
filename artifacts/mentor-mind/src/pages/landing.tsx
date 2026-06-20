@@ -47,9 +47,9 @@ function DemoConversation() {
 
       {/* Answer row */}
       <div className="flex gap-3 items-start">
-        {/* MM avatar — always visible as placeholder */}
-        <div className="shrink-0 h-8 w-8 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center text-[10px] font-serif font-bold text-primary/80 mt-0.5">
-          MM
+        {/* PG avatar — always visible as placeholder */}
+        <div className="shrink-0 h-8 w-8 rounded-full bg-amber-900/40 border border-amber-700/30 flex items-center justify-center text-[11px] font-serif font-bold text-amber-500/80 mt-0.5">
+          PG
         </div>
 
         <div className="flex-1 space-y-3 min-w-0">
@@ -79,7 +79,7 @@ function DemoConversation() {
               >
                 <div className="rounded-2xl rounded-tl-sm bg-card border border-border/50 px-4 py-4 space-y-3">
                   <p className="font-sans text-sm text-foreground/90 leading-relaxed">
-                    You already know the answer. The question is whether you're willing to act on it.
+                    Come to the valley. You already know the answer. The question is whether you're willing to act on it.
                   </p>
                   <p className="font-sans text-sm text-foreground/90 leading-relaxed">
                     In "Cities and Ambition" I wrote that every city sends an implicit ambient message — and most cities aren't sending yours. New York says make more money. LA says be more famous. The Valley says be more powerful, technically. That's a different kind of ambition, and it's in the air. The founders you bump into at coffee shops are working on the same scale of thing you want to work on. That stops feeling like ambition after a while — it starts feeling like the baseline.
