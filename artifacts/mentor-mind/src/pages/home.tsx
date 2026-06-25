@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useLocation, useSearch, Link } from "wouter";
+import { posthog } from "@/lib/posthog";
 import {
   useListDocuments,
   useListConversations,
@@ -1490,6 +1491,10 @@ export default function Home() {
       });
       if (!res.ok) throw new Error("Failed");
       const conv = await res.json() as { id: number };
+      posthog.capture("conversation_started", {
+        mentor_id: mentorId,
+        initial_question_length: q.length,
+      });
       setLocation(`/conversations/${conv.id}?q=${encodeURIComponent(q)}`);
     } catch {
       toast({ variant: "destructive", title: "Error", description: "Could not start the session." });
@@ -1514,6 +1519,11 @@ export default function Home() {
   const handleUploadDone = (docIds: number[]) => {
     if (openCategory && docIds.length > 0) {
       saveCategory(docIds, openCategory);
+      posthog.capture("document_added", {
+        type: openCategory,
+        mentor_id: mentorId,
+        doc_count: docIds.length,
+      });
     }
     setOpenCategory(null);
     if (docIds.length > 0) setPendingDocIds(docIds);

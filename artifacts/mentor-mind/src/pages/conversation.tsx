@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useParams, useSearch } from "wouter";
 import { Link } from "wouter";
+import { posthog } from "@/lib/posthog";
 import { useGetConversation, getGetConversationQueryKey, Message } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Send, Loader2, Info } from "lucide-react";
@@ -48,7 +49,10 @@ export default function Conversation() {
     const userMessage = (overrideContent ?? input).trim();
     if (!userMessage || isStreaming) return;
 
-    if (!overrideContent) setInput("");
+    if (!overrideContent) {
+      setInput("");
+      posthog.capture("question_asked", { conversation_id: conversationId });
+    }
     setIsStreaming(true);
     setStreamingContent("");
     setStreamingSources([]);

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Sidebar } from "./sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useUser, useClerk } from "@clerk/react";
+import { posthog } from "@/lib/posthog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -128,6 +129,21 @@ function UserMenu() {
   );
 }
 
+function PostHogIdentifier() {
+  const { user, isSignedIn } = useUser();
+  useEffect(() => {
+    if (isSignedIn && user) {
+      posthog.identify(user.id, {
+        email: user.primaryEmailAddress?.emailAddress,
+        name: user.fullName ?? user.firstName,
+      });
+    } else if (isSignedIn === false) {
+      posthog.reset();
+    }
+  }, [isSignedIn, user?.id]);
+  return null;
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const isMobile = useIsMobile();
@@ -156,6 +172,7 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <FoldersProvider>
     <AddPersonWizardProvider>
+    <PostHogIdentifier />
     <AddPersonWizard />
     <div className="h-[100dvh] flex flex-col bg-background text-foreground overflow-hidden">
       <header className="border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50 shrink-0">

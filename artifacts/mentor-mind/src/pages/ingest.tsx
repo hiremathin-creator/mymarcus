@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
+import { posthog } from "@/lib/posthog";
 import {
   useIngestText,
   useIngestUrl,
@@ -72,11 +73,12 @@ export default function Ingest() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [bulkRunning, setBulkRunning] = useState(false);
 
-  const handleSuccess = (source: string) => {
+  const handleSuccess = (source: string, type: "text" | "url" | "youtube") => {
     if (mentorId) {
       queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId) });
       queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
     }
+    posthog.capture("document_added", { type, mentor_id: mentorId, doc_count: 1 });
     toast({
       title: "Document queued",
       description: `${source} is being processed and will be ready shortly.`,
@@ -106,7 +108,7 @@ export default function Ingest() {
     if (!mentorId) return;
     ingestText.mutate(
       { id: mentorId, data: { title: data.title, content: data.content } },
-      { onSuccess: () => handleSuccess("Text document"), onError: handleError }
+      { onSuccess: () => handleSuccess("Text document", "text"), onError: handleError }
     );
   };
 
@@ -114,7 +116,7 @@ export default function Ingest() {
     if (!mentorId) return;
     ingestUrl.mutate(
       { id: mentorId, data: { url: data.url, title: data.title } },
-      { onSuccess: () => handleSuccess("Web article"), onError: handleError }
+      { onSuccess: () => handleSuccess("Web article", "url"), onError: handleError }
     );
   };
 
@@ -134,6 +136,8 @@ export default function Ingest() {
       setJobs(prev => prev.map(j => j.url === url ? { ...j, ...patch } : j));
     };
 
+    let successCount = 0;
+
     await Promise.all(
       urls.map(async (url) => {
         updateJob(url, { status: "processing" });
@@ -142,7 +146,7 @@ export default function Ingest() {
             ingestYoutube.mutate(
               { id: mentorId, data: { url, title: undefined } },
               {
-                onSuccess: () => { updateJob(url, { status: "done" }); resolve(); },
+                onSuccess: () => { successCount++; updateJob(url, { status: "done" }); resolve(); },
                 onError: (err) => { updateJob(url, { status: "failed", error: String(err) }); reject(err); },
               }
             );
@@ -154,6 +158,9 @@ export default function Ingest() {
     );
 
     setBulkRunning(false);
+    if (successCount > 0) {
+      posthog.capture("document_added", { type: "youtube", mentor_id: mentorId, doc_count: successCount });
+    }
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId) });
     queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
   };
