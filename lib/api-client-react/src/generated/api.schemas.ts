@@ -236,6 +236,31 @@ export interface ResearchFolderResponse {
   count: number;
 }
 
+export interface PersonStat {
+  folderId: number;
+  name: string;
+  docCount: number;
+  readyCount: number;
+  /** Number of distinct conversations that cited at least one document assigned to this person */
+  convCount: number;
+}
+
+export interface RecentQuestion {
+  content: string;
+  conversationId: number;
+  conversationTitle: string;
+  createdAt: string;
+  /** Number of times this exact question has been asked */
+  askCount: number;
+}
+
+export interface AnalyticsSummary {
+  topPeople: PersonStat[];
+  recentQuestions: RecentQuestion[];
+  totalConversations: number;
+  totalDocuments: number;
+}
+
 export type ReprocessAudioDocument202 = {
   status: string;
 };

@@ -7,6 +7,8 @@ servers:
   - url: /api
     description: Base API path
 tags:
+  - name: analytics
+    description: Usage analytics
   - name: health
     description: Health operations
   - name: mentors
@@ -20,6 +22,19 @@ tags:
   - name: folder-assignments
     description: Document-to-folder and document-to-category assignments
 paths:
+  /analytics:
+    get:
+      operationId: getAnalytics
+      tags: [analytics]
+      summary: Get usage analytics — top people and recent questions
+      responses:
+        "200":
+          description: Analytics summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsSummary"
+
   /healthz:
     get:
       operationId: healthCheck
@@ -1168,3 +1183,67 @@ components:
       required:
         - started
         - count
+
+    PersonStat:
+      type: object
+      properties:
+        folderId:
+          type: integer
+        name:
+          type: string
+        docCount:
+          type: integer
+        readyCount:
+          type: integer
+        convCount:
+          type: integer
+          description: Number of distinct conversations that cited at least one document assigned to this person
+      required:
+        - folderId
+        - name
+        - docCount
+        - readyCount
+        - convCount
+
+    RecentQuestion:
+      type: object
+      properties:
+        content:
+          type: string
+        conversationId:
+          type: integer
+        conversationTitle:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        askCount:
+          type: integer
+          description: Number of times this exact question has been asked
+      required:
+        - content
+        - conversationId
+        - conversationTitle
+        - createdAt
+        - askCount
+
+    AnalyticsSummary:
+      type: object
+      properties:
+        topPeople:
+          type: array
+          items:
+            $ref: "#/components/schemas/PersonStat"
+        recentQuestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecentQuestion"
+        totalConversations:
+          type: integer
+        totalDocuments:
+          type: integer
+      required:
+        - topPeople
+        - recentQuestions
+        - totalConversations
+        - totalDocuments

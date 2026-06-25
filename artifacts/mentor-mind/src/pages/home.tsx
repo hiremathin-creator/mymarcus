@@ -18,7 +18,8 @@ import {
   MessageSquare, CalendarDays, CheckCircle2, XCircle,
   Upload, BookOpen, Newspaper, MoreHorizontal,
   User, Globe, Users, ChevronLeft, Pencil, GripVertical, Download,
-  ChevronDown, ChevronUp, RefreshCw, Mic,
+  ChevronDown, ChevronUp, RefreshCw, Mic, BarChart2,
+  Home as HomeIcon,
 } from "lucide-react";
 import {
   DndContext,
@@ -58,6 +59,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { useFolders } from "@/hooks/use-folders";
+import { InsightsView } from "@/components/insights-view";
 import { useDocumentFolders } from "@/hooks/use-document-folders";
 import { useDocumentCategories } from "@/hooks/use-document-categories";
 import { useWorkspace } from "@/hooks/use-workspace";
@@ -1456,6 +1458,7 @@ export default function Home() {
   const activeFolderId = params.get("folder");
   const activeCat = params.get("cat") as Category | null;
   const inPeopleView = viewParam === "people";
+  const inInsightsView = viewParam === "insights";
   const activeFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
 
   const { data: documents, isLoading: docsLoading } = useListDocuments(mentorId ?? 0, {
@@ -1561,8 +1564,8 @@ export default function Home() {
 
   return (
     <div className="flex flex-col min-h-[calc(100dvh-57px)]">
-      {/* Hero / Prompt — only show on home & people hub, not on person detail */}
-      {!(inPeopleView && activeFolderId) && (
+      {/* Hero / Prompt — only show on home view, not on people/insights/person detail */}
+      {!inPeopleView && !inInsightsView && (
       <div className="flex flex-col items-center justify-center px-4 pt-8 md:pt-14 pb-6 md:pb-10">
         <motion.div
           className="w-full max-w-2xl space-y-4 md:space-y-7 text-center"
@@ -1618,6 +1621,50 @@ export default function Home() {
       </div>
       )}
 
+      {/* View tabs — Home / People / Insights */}
+      {!activeFolderId && (
+        <div className="max-w-4xl mx-auto w-full px-4 pt-2 pb-4">
+          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-muted/50 border border-border/30">
+            <button
+              onClick={() => setLocation("/app")}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-sans font-medium transition-colors",
+                !inPeopleView && !inInsightsView
+                  ? "bg-background text-foreground shadow-sm border border-border/40"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <HomeIcon className="h-3 w-3" />
+              Home
+            </button>
+            <button
+              onClick={() => setLocation("/app?view=people")}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-sans font-medium transition-colors",
+                inPeopleView
+                  ? "bg-background text-foreground shadow-sm border border-border/40"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Users className="h-3 w-3" />
+              People
+            </button>
+            <button
+              onClick={() => setLocation("/app?view=insights")}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-sans font-medium transition-colors",
+                inInsightsView
+                  ? "bg-background text-foreground shadow-sm border border-border/40"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <BarChart2 className="h-3 w-3" />
+              Insights
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Routed content area */}
       <AnimatePresence mode="wait">
         {inPeopleView && activeFolderId ? (
@@ -1648,6 +1695,15 @@ export default function Home() {
             onRenameFolder={(id, newName) => renameFolder(id, newName)}
             onDeleteFolder={(id) => { deleteFolder(id); removeFolderAssignments(id); }}
           />
+        ) : inInsightsView ? (
+          <motion.div
+            key="insights"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <InsightsView />
+          </motion.div>
         ) : (
           // Default home: onboarding (if empty) or how-it-works + upload boxes + sessions
           <motion.div

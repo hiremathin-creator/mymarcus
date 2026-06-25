@@ -8,6 +8,38 @@
 import * as zod from "zod";
 
 /**
+ * @summary Get usage analytics — top people and recent questions
+ */
+export const GetAnalyticsResponse = zod.object({
+  topPeople: zod.array(
+    zod.object({
+      folderId: zod.number(),
+      name: zod.string(),
+      docCount: zod.number(),
+      readyCount: zod.number(),
+      convCount: zod
+        .number()
+        .describe(
+          "Number of distinct conversations that cited at least one document assigned to this person",
+        ),
+    }),
+  ),
+  recentQuestions: zod.array(
+    zod.object({
+      content: zod.string(),
+      conversationId: zod.number(),
+      conversationTitle: zod.string(),
+      createdAt: zod.coerce.date(),
+      askCount: zod
+        .number()
+        .describe("Number of times this exact question has been asked"),
+    }),
+  ),
+  totalConversations: zod.number(),
+  totalDocuments: zod.number(),
+});
+
+/**
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
