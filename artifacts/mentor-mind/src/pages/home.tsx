@@ -1533,7 +1533,14 @@ export default function Home() {
   const handleFolderAssign = (folderId: string) => {
     if (pendingDocIds && pendingDocIds.length > 0) {
       assignToFolder(pendingDocIds, folderId);
-      toast({ title: "Assigned", description: `Content added to ${folders.find(f => f.id === folderId)?.name ?? folderId}.` });
+      const personName = folders.find(f => f.id === folderId)?.name ?? folderId;
+      toast({ title: "Assigned", description: `Content added to ${personName}.` });
+      posthog.capture("document_assigned", {
+        person_name: personName,
+        folder_id: folderId,
+        mentor_id: mentorId,
+        doc_count: pendingDocIds.length,
+      });
     }
     setPendingDocIds(null);
   };
