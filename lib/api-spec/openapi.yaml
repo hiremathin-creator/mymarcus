@@ -1249,6 +1249,17 @@ components:
         - askCount
         - people
 
+    TopicTerm:
+      type: object
+      properties:
+        term:
+          type: string
+        count:
+          type: integer
+      required:
+        - term
+        - count
+
     AnalyticsSummary:
       type: object
       properties:
@@ -1260,6 +1271,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RecentQuestion"
+        topTopics:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopicTerm"
         totalConversations:
           type: integer
         totalDocuments:
@@ -1267,5 +1282,6 @@ components:
       required:
         - topPeople
         - recentQuestions
+        - topTopics
         - totalConversations
         - totalDocuments

@@ -9,6 +9,47 @@ import {
 } from "@workspace/db";
 import { requireAuth } from "../middlewares/requireAuth";
 
+const STOPWORDS = new Set([
+  "a","about","above","after","again","against","all","am","an","and","any","are","aren't","as","at",
+  "be","because","been","before","being","below","between","both","but","by",
+  "can't","cannot","could","couldn't","did","didn't","do","does","doesn't","doing","don't","down","during",
+  "each","few","for","from","further","get","got","had","hadn't","has","hasn't","have","haven't","having",
+  "he","he'd","he'll","he's","her","here","here's","hers","herself","him","himself","his","how","how's",
+  "i","i'd","i'll","i'm","i've","if","in","into","is","isn't","it","it's","its","itself",
+  "let's","like","ll","me","more","most","mustn't","my","myself",
+  "no","nor","not","of","off","on","once","only","or","other","ought","our","ours","ourselves","out","over","own",
+  "re","s","same","shan't","she","she'd","she'll","she's","should","shouldn't","so","some","such",
+  "t","than","that","that's","the","their","theirs","them","themselves","then","there","there's","these","they",
+  "they'd","they'll","they're","they've","this","those","through","to","too","under","until","up","us","ve",
+  "very","was","wasn't","we","we'd","we'll","we're","we've","were","weren't","what","what's","when","when's",
+  "where","where's","which","while","who","who's","whom","why","why's","will","with","won't","would","wouldn't",
+  "you","you'd","you'll","you're","you've","your","yours","yourself","yourselves",
+  "also","just","can","may","might","now","one","two","three","use","used","using","want","tell","know",
+  "think","make","much","many","thing","things","said","say","way","well","even","really","see","look",
+  "need","talk","ask","give","come","go","find","help","work","time","good","new","first","last","long",
+  "great","little","own","right","high","old","part","large","next","early","young","important","few",
+  "public","bad","same","able",
+]);
+
+function extractTopTopics(messages: string[], topN = 20): { term: string; count: number }[] {
+  const freq = new Map<string, number>();
+  for (const text of messages) {
+    const tokens = text
+      .toLowerCase()
+      .replace(/[^a-z0-9'\s-]/g, " ")
+      .split(/\s+/);
+    for (const token of tokens) {
+      const word = token.replace(/^['-]+|['-]+$/g, "");
+      if (word.length < 3 || STOPWORDS.has(word) || /^\d+$/.test(word)) continue;
+      freq.set(word, (freq.get(word) ?? 0) + 1);
+    }
+  }
+  return Array.from(freq.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, topN)
+    .map(([term, count]) => ({ term, count }));
+}
+
 const router: IRouter = Router();
 
 type AuthedRequest = { userId: string };
@@ -111,6 +152,19 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
     LIMIT 20
   `);
 
+  // All user messages for topic extraction
+  const userMessagesResult = sinceDate
+    ? await db.execute(sql`
+        SELECT m.content FROM ${messagesTable} m
+        JOIN ${conversationsTable} c ON c.id = m.conversation_id AND c.mentor_id = ${mentorId}
+        WHERE m.role = 'user' AND m.created_at >= ${sinceDate.toISOString()}
+      `)
+    : await db.execute(sql`
+        SELECT m.content FROM ${messagesTable} m
+        JOIN ${conversationsTable} c ON c.id = m.conversation_id AND c.mentor_id = ${mentorId}
+        WHERE m.role = 'user'
+      `);
+
   // Summary totals
   const convTotalResult = sinceDate
     ? await db.execute(sql`
@@ -134,11 +188,14 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
   type PersonBadge = { folderId: number; name: string };
   type QuestionRow = { content: string; conversation_id: number; conversation_title: string; last_asked_at: string; ask_count: number; people: PersonBadge[] | null };
   type TotalRow = { total: number };
+  type MessageRow = { content: string };
 
   const topPeopleRows = topPeopleResult.rows as PersonRow[];
   const popularQuestionsRows = popularQuestionsResult.rows as QuestionRow[];
   const convTotal = (convTotalResult.rows as TotalRow[])[0]?.total ?? 0;
   const docTotal = (docTotalResult.rows as TotalRow[])[0]?.total ?? 0;
+  const userMessages = (userMessagesResult.rows as MessageRow[]).map(r => r.content);
+  const topTopics = extractTopTopics(userMessages);
 
   res.json({
     topPeople: topPeopleRows.map(r => ({
@@ -156,6 +213,7 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
       askCount: r.ask_count,
       people: r.people ?? [],
     })),
+    topTopics,
     totalConversations: convTotal,
     totalDocuments: docTotal,
   });

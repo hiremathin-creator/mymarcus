@@ -261,9 +261,15 @@ export interface RecentQuestion {
   people: RecentQuestionPeopleItem[];
 }
 
+export interface TopicTerm {
+  term: string;
+  count: number;
+}
+
 export interface AnalyticsSummary {
   topPeople: PersonStat[];
   recentQuestions: RecentQuestion[];
+  topTopics: TopicTerm[];
   totalConversations: number;
   totalDocuments: number;
 }

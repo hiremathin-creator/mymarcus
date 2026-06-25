@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useGetAnalytics } from "@workspace/api-client-react";
 import { Link } from "wouter";
-import { TrendingUp, MessageSquare, FileText, User, BarChart2, Calendar } from "lucide-react";
+import { TrendingUp, MessageSquare, FileText, User, BarChart2, Calendar, Hash } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
 import { formatDistanceToNow, subDays, startOfDay } from "date-fns";
@@ -21,6 +21,47 @@ function sinceFromRange(range: Range): string | undefined {
   return startOfDay(subDays(new Date(), days - 1)).toISOString();
 }
 
+type TopicItem = { term: string; count: number };
+
+function TopicsCloud({ topics }: { topics: TopicItem[] }) {
+  const maxCount = topics[0]?.count ?? 1;
+  return (
+    <div className="p-4 rounded-xl border border-border/30 bg-card/40">
+      <div className="flex flex-wrap gap-2">
+        {topics.map(({ term, count }) => {
+          const weight = count / maxCount;
+          const size =
+            weight > 0.7 ? "text-base" :
+            weight > 0.4 ? "text-sm" :
+            "text-xs";
+          const opacity =
+            weight > 0.7 ? "opacity-100" :
+            weight > 0.4 ? "opacity-80" :
+            "opacity-60";
+          return (
+            <span
+              key={term}
+              title={`${count} mention${count === 1 ? "" : "s"}`}
+              className={cn(
+                "inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-sans font-medium",
+                "border border-primary/15 bg-primary/8 text-primary/80 transition-colors hover:bg-primary/15",
+                size,
+                opacity,
+              )}
+            >
+              <Hash className="h-2.5 w-2.5 shrink-0" />
+              {term}
+              {count > 1 && (
+                <span className="text-[10px] font-semibold text-primary/50 ml-0.5">{count}</span>
+              )}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function InsightsView() {
   const [range, setRange] = useState<Range>("all");
   const since = sinceFromRange(range);
@@ -31,6 +72,7 @@ export function InsightsView() {
 
   const topPeople = data?.topPeople ?? [];
   const recentQuestions = data?.recentQuestions ?? [];
+  const topTopics = data?.topTopics ?? [];
   const totalConversations = data?.totalConversations ?? 0;
   const totalDocuments = data?.totalDocuments ?? 0;
 
@@ -178,6 +220,19 @@ export function InsightsView() {
               </div>
             )}
           </div>
+
+          {/* Top Topics — tag cloud from user message term frequency */}
+          {topTopics.length > 0 && (
+            <div className="mb-10">
+              <div className="flex items-center gap-2 mb-4">
+                <Hash className="h-3.5 w-3.5 text-primary/60" />
+                <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
+                  Top Topics
+                </p>
+              </div>
+              <TopicsCloud topics={topTopics} />
+            </div>
+          )}
 
           {/* Top Questions — ranked by frequency */}
           <div>

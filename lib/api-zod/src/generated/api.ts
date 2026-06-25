@@ -54,6 +54,12 @@ export const GetAnalyticsResponse = zod.object({
         ),
     }),
   ),
+  topTopics: zod.array(
+    zod.object({
+      term: zod.string(),
+      count: zod.number(),
+    }),
+  ),
   totalConversations: zod.number(),
   totalDocuments: zod.number(),
 });
