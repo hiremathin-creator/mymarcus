@@ -13,7 +13,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Link } from "wouter";
-import { ArrowLeft, FileText, Globe, Youtube, Loader2, CheckCircle2, XCircle, Clock } from "lucide-react";
+import { ArrowLeft, FileText, Globe, Youtube, Loader2, CheckCircle2, XCircle, Clock, User } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,8 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { useWorkspace } from "@/hooks/use-workspace";
+import { useFolders } from "@/hooks/use-folders";
+import { useDocumentFolders } from "@/hooks/use-document-folders";
 
 const textSchema = z.object({
   title: z.string().min(3, "Title is required"),
@@ -64,6 +66,8 @@ export default function Ingest() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { mentorId, isLoading: workspaceLoading } = useWorkspace();
+  const { folders } = useFolders();
+  const { assignToFolder } = useDocumentFolders();
 
   const ingestText = useIngestText();
   const ingestUrl = useIngestUrl();
@@ -72,13 +76,33 @@ export default function Ingest() {
   const [bulkInput, setBulkInput] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [bulkRunning, setBulkRunning] = useState(false);
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
 
-  const handleSuccess = (source: string, type: "text" | "url" | "youtube", title: string | null = null) => {
+  const selectedFolderName = folders.find(f => f.id === selectedFolderId)?.name ?? null;
+
+  const handleSuccess = async (
+    source: string,
+    type: "text" | "url" | "youtube",
+    title: string | null = null,
+    docId?: number,
+  ) => {
     if (mentorId) {
       queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId) });
       queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
     }
-    posthog.capture("document_added", { type, mentor_id: mentorId, title, doc_count: 1 });
+
+    let personName: string | null = null;
+    if (selectedFolderId && docId != null) {
+      personName = selectedFolderName;
+      try {
+        await assignToFolder([docId], selectedFolderId);
+        queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
+      } catch {
+        // assignment failure is non-critical; still navigate away
+      }
+    }
+
+    posthog.capture("document_added", { type, mentor_id: mentorId, title, doc_count: 1, person_name: personName });
     toast({
       title: "Document queued",
       description: `${source} is being processed and will be ready shortly.`,
@@ -108,7 +132,7 @@ export default function Ingest() {
     if (!mentorId) return;
     ingestText.mutate(
       { id: mentorId, data: { title: data.title, content: data.content } },
-      { onSuccess: () => handleSuccess("Text document", "text", data.title), onError: handleError }
+      { onSuccess: (doc) => handleSuccess("Text document", "text", data.title, doc.id), onError: handleError }
     );
   };
 
@@ -116,7 +140,7 @@ export default function Ingest() {
     if (!mentorId) return;
     ingestUrl.mutate(
       { id: mentorId, data: { url: data.url, title: data.title } },
-      { onSuccess: () => handleSuccess("Web article", "url", data.title || data.url), onError: handleError }
+      { onSuccess: (doc) => handleSuccess("Web article", "url", data.title || data.url, doc.id), onError: handleError }
     );
   };
 
@@ -137,6 +161,7 @@ export default function Ingest() {
     };
 
     let successCount = 0;
+    const successDocIds: number[] = [];
 
     await Promise.all(
       urls.map(async (url) => {
@@ -146,7 +171,12 @@ export default function Ingest() {
             ingestYoutube.mutate(
               { id: mentorId, data: { url, title: undefined } },
               {
-                onSuccess: () => { successCount++; updateJob(url, { status: "done" }); resolve(); },
+                onSuccess: (doc) => {
+                  successCount++;
+                  if (doc?.id != null) successDocIds.push(doc.id);
+                  updateJob(url, { status: "done" });
+                  resolve();
+                },
                 onError: (err) => { updateJob(url, { status: "failed", error: String(err) }); reject(err); },
               }
             );
@@ -158,8 +188,19 @@ export default function Ingest() {
     );
 
     setBulkRunning(false);
+
+    let personName: string | null = null;
+    if (successCount > 0 && selectedFolderId && successDocIds.length > 0) {
+      personName = selectedFolderName;
+      try {
+        await assignToFolder(successDocIds, selectedFolderId);
+      } catch {
+        // assignment failure is non-critical
+      }
+    }
+
     if (successCount > 0) {
-      posthog.capture("document_added", { type: "youtube", mentor_id: mentorId, title: null, doc_count: successCount });
+      posthog.capture("document_added", { type: "youtube", mentor_id: mentorId, title: null, doc_count: successCount, person_name: personName });
     }
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId) });
     queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
@@ -189,6 +230,31 @@ export default function Ingest() {
           Upload documents to your knowledge base. Questions will be answered strictly from this material.
         </p>
       </div>
+
+      {folders.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
+            Add to person <span className="font-normal normal-case">(optional)</span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {folders.map(f => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setSelectedFolderId(prev => prev === f.id ? null : f.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-sans transition-all ${
+                  selectedFolderId === f.id
+                    ? "border-primary bg-primary/10 text-primary font-medium"
+                    : "border-border/50 bg-card/50 text-foreground/70 hover:bg-accent/60 hover:border-primary/40"
+                }`}
+              >
+                <User className="h-3 w-3" />
+                {f.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <Tabs defaultValue="youtube" className="w-full">
         <TabsList className="grid grid-cols-3 h-11 bg-card border border-border/50 font-sans p-1">
