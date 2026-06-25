@@ -268,6 +268,13 @@ export interface AnalyticsSummary {
   totalDocuments: number;
 }
 
+export type GetAnalyticsParams = {
+  /**
+   * ISO 8601 date string — only include activity on or after this date
+   */
+  since?: string;
+};
+
 export type ReprocessAudioDocument202 = {
   status: string;
 };

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, and, gte } from "drizzle-orm";
 import {
   db,
   foldersTable,
@@ -15,6 +15,9 @@ type AuthedRequest = { userId: string };
 
 router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
   const userId = (req as unknown as AuthedRequest).userId;
+
+  const sinceRaw = req.query.since as string | undefined;
+  const sinceDate = sinceRaw ? new Date(sinceRaw) : null;
 
   const [mentor] = await db
     .select({ id: mentorsTable.id })
@@ -33,6 +36,15 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
   }
 
   const mentorId = mentor.id;
+
+  // Build date filter fragment used in raw SQL blocks
+  const sinceFilter = sinceDate
+    ? sql` AND c.created_at >= ${sinceDate.toISOString()}`
+    : sql``;
+
+  const sinceMessageFilter = sinceDate
+    ? sql` AND m.created_at >= ${sinceDate.toISOString()}`
+    : sql``;
 
   // Top people: ranked by docCount desc, then convCount desc.
   // convCount = distinct conversations that cited at least one document assigned to this folder.
@@ -57,6 +69,7 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
       )
     LEFT JOIN ${conversationsTable} c
       ON c.id = m.conversation_id AND c.mentor_id = ${mentorId}
+      ${sinceFilter}
     WHERE f.user_id = ${userId}
     GROUP BY f.id, f.name
     ORDER BY doc_count DESC, conv_count DESC
@@ -92,18 +105,30 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
     FROM ${messagesTable} m
     JOIN ${conversationsTable} c ON c.id = m.conversation_id AND c.mentor_id = ${mentorId}
     WHERE m.role = 'user'
+    ${sinceMessageFilter}
     GROUP BY m.content
     ORDER BY ask_count DESC, last_asked_at DESC
     LIMIT 20
   `);
 
   // Summary totals
-  const convTotalResult = await db.execute(sql`
-    SELECT COUNT(*)::int AS total FROM ${conversationsTable} WHERE mentor_id = ${mentorId}
-  `);
-  const docTotalResult = await db.execute(sql`
-    SELECT COUNT(*)::int AS total FROM documents WHERE mentor_id = ${mentorId}
-  `);
+  const convTotalResult = sinceDate
+    ? await db.execute(sql`
+        SELECT COUNT(*)::int AS total FROM ${conversationsTable}
+        WHERE mentor_id = ${mentorId} AND created_at >= ${sinceDate.toISOString()}
+      `)
+    : await db.execute(sql`
+        SELECT COUNT(*)::int AS total FROM ${conversationsTable} WHERE mentor_id = ${mentorId}
+      `);
+
+  const docTotalResult = sinceDate
+    ? await db.execute(sql`
+        SELECT COUNT(*)::int AS total FROM documents
+        WHERE mentor_id = ${mentorId} AND created_at >= ${sinceDate.toISOString()}
+      `)
+    : await db.execute(sql`
+        SELECT COUNT(*)::int AS total FROM documents WHERE mentor_id = ${mentorId}
+      `);
 
   type PersonRow = { folder_id: number; name: string; doc_count: number; ready_count: number; conv_count: number };
   type PersonBadge = { folderId: number; name: string };

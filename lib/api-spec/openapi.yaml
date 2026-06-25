@@ -27,6 +27,14 @@ paths:
       operationId: getAnalytics
       tags: [analytics]
       summary: Get usage analytics — top people and recent questions
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: ISO 8601 date string — only include activity on or after this date
+          schema:
+            type: string
+            format: date-time
       responses:
         "200":
           description: Analytics summary

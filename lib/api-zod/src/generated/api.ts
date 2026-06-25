@@ -10,6 +10,15 @@ import * as zod from "zod";
 /**
  * @summary Get usage analytics — top people and recent questions
  */
+export const GetAnalyticsQueryParams = zod.object({
+  since: zod
+    .date()
+    .optional()
+    .describe(
+      "ISO 8601 date string — only include activity on or after this date",
+    ),
+});
+
 export const GetAnalyticsResponse = zod.object({
   topPeople: zod.array(
     zod.object({
