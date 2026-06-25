@@ -361,9 +361,12 @@ export async function scrapeTwitterByHandle(handle: string, maxTweets = 100): Pr
     throw new Error("No tweets found for this account");
   }
 
-  const tweets = tweetsData.data.map((t) => t.text);
+  const tweets = tweetsData.data.map((t) => {
+    const date = t.created_at ? t.created_at.slice(0, 10) : "";
+    return date ? `[${date}] ${t.text}` : t.text;
+  });
   const label = description ? `${name} (@${handle}) — ${description}` : `${name} (@${handle})`;
-  return `${label} tweets\n\n${tweets.join("\n")}`;
+  return `${label} tweets\n\n${tweets.join("\n\n")}`;
 }
 
 export async function scrapeTwitterUrls(urls: string[]): Promise<string> {

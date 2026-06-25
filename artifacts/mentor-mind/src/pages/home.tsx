@@ -930,21 +930,42 @@ function TwitterDocExpanded({ doc, onDeleted, alsoIn = [] }: { doc: DocItem; onD
     fetch(`/api/documents/${doc.id}/chunks`)
       .then(r => r.json())
       .then((data: { chunks: { content: string }[] }) => {
-        const allText = data.chunks.map(c => c.content).join(" ");
-        const cleaned = allText.replace(/^@\w+ tweets\s*/i, "").trim();
+        // Deduplicate chunks — chunk overlap produces identical leading content
+        const seenChunks = new Set<string>();
+        const uniqueChunks = data.chunks.filter(c => {
+          const key = c.content.slice(0, 120);
+          if (seenChunks.has(key)) return false;
+          seenChunks.add(key);
+          return true;
+        });
+
+        const stripHeader = (s: string) =>
+          s.replace(/^.*?@\w+[^[]*tweets\s*/i, "").trim();
+
+        const allText = stripHeader(uniqueChunks.map(c => c.content).join(" "));
         const parsed: { date: string; text: string }[] = [];
-        const regex = /\[(\d{4}-\d{2}-\d{2})\]\s+((?:(?!\[\d{4}-\d{2}-\d{2}\]).)+)/g;
-        for (const m of cleaned.matchAll(regex)) {
+        const dateRegex = /\[(\d{4}-\d{2}-\d{2})\]\s+((?:(?!\[\d{4}-\d{2}-\d{2}\]).)+)/g;
+        for (const m of allText.matchAll(dateRegex)) {
           const text = m[2].trim();
           if (text.length > 0) parsed.push({ date: m[1], text });
         }
-        if (parsed.length === 0 && cleaned.length > 0) {
-          for (const line of cleaned.split(/\n+/)) {
-            const t = line.trim();
+
+        if (parsed.length === 0) {
+          // Old docs stored without dates — show each unique chunk as a card
+          for (const chunk of uniqueChunks) {
+            const t = stripHeader(chunk.content);
             if (t.length > 5) parsed.push({ date: "", text: t });
           }
         }
-        setTweets(parsed);
+
+        // Final dedup pass — regex over joined overlapping text can yield duplicates
+        const seen = new Set<string>();
+        setTweets(parsed.filter(t => {
+          const key = t.text.slice(0, 100);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }));
       })
       .catch(() => {})
       .finally(() => setLoading(false));
