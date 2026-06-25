@@ -1522,6 +1522,7 @@ export default function Home() {
       posthog.capture("document_added", {
         type: openCategory,
         mentor_id: mentorId,
+        title: null,
         doc_count: docIds.length,
       });
     }

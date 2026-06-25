@@ -73,12 +73,12 @@ export default function Ingest() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [bulkRunning, setBulkRunning] = useState(false);
 
-  const handleSuccess = (source: string, type: "text" | "url" | "youtube") => {
+  const handleSuccess = (source: string, type: "text" | "url" | "youtube", title: string | null = null) => {
     if (mentorId) {
       queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId) });
       queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
     }
-    posthog.capture("document_added", { type, mentor_id: mentorId, doc_count: 1 });
+    posthog.capture("document_added", { type, mentor_id: mentorId, title, doc_count: 1 });
     toast({
       title: "Document queued",
       description: `${source} is being processed and will be ready shortly.`,
@@ -108,7 +108,7 @@ export default function Ingest() {
     if (!mentorId) return;
     ingestText.mutate(
       { id: mentorId, data: { title: data.title, content: data.content } },
-      { onSuccess: () => handleSuccess("Text document", "text"), onError: handleError }
+      { onSuccess: () => handleSuccess("Text document", "text", data.title), onError: handleError }
     );
   };
 
@@ -116,7 +116,7 @@ export default function Ingest() {
     if (!mentorId) return;
     ingestUrl.mutate(
       { id: mentorId, data: { url: data.url, title: data.title } },
-      { onSuccess: () => handleSuccess("Web article", "url"), onError: handleError }
+      { onSuccess: () => handleSuccess("Web article", "url", data.title || data.url), onError: handleError }
     );
   };
 
@@ -159,7 +159,7 @@ export default function Ingest() {
 
     setBulkRunning(false);
     if (successCount > 0) {
-      posthog.capture("document_added", { type: "youtube", mentor_id: mentorId, doc_count: successCount });
+      posthog.capture("document_added", { type: "youtube", mentor_id: mentorId, title: null, doc_count: successCount });
     }
     queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey(mentorId) });
     queryClient.invalidateQueries({ queryKey: getListFolderAssignmentsQueryKey() });
