@@ -245,6 +245,11 @@ export interface PersonStat {
   convCount: number;
 }
 
+export type RecentQuestionPeopleItem = {
+  folderId: number;
+  name: string;
+};
+
 export interface RecentQuestion {
   content: string;
   conversationId: number;
@@ -252,6 +257,8 @@ export interface RecentQuestion {
   createdAt: string;
   /** Number of times this exact question has been asked */
   askCount: number;
+  /** People (folders) whose documents were cited as sources in this conversation */
+  people: RecentQuestionPeopleItem[];
 }
 
 export interface AnalyticsSummary {

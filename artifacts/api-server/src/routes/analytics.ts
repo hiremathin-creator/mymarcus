@@ -64,13 +64,31 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
 
   // Most popular questions: group by exact question text, rank by ask count desc.
   // Include the most recent conversation link for each unique question.
+  // Also collect distinct people (folders) whose documents were cited as sources
+  // in the assistant reply within that most-recent conversation.
   const popularQuestionsResult = await db.execute(sql`
     SELECT
       m.content,
       (ARRAY_AGG(c.id ORDER BY m.created_at DESC))[1] AS conversation_id,
       (ARRAY_AGG(c.title ORDER BY m.created_at DESC))[1] AS conversation_title,
       MAX(m.created_at) AS last_asked_at,
-      COUNT(*)::int AS ask_count
+      COUNT(*)::int AS ask_count,
+      (
+        SELECT COALESCE(
+          JSON_AGG(DISTINCT JSONB_BUILD_OBJECT('folderId', f.id, 'name', f.name))
+            FILTER (WHERE f.id IS NOT NULL),
+          '[]'::json
+        )
+        FROM ${messagesTable} am
+        JOIN ${conversationsTable} ac ON ac.id = am.conversation_id AND ac.mentor_id = ${mentorId}
+        CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(am.sources) AS src
+        JOIN document_folder_assignments dfa
+          ON dfa.document_id = (src->>'documentId')::int
+          AND dfa.user_id = ${userId}
+        JOIN ${foldersTable} f ON f.id = dfa.folder_id
+        WHERE am.role = 'assistant'
+          AND am.conversation_id = (ARRAY_AGG(c.id ORDER BY m.created_at DESC))[1]
+      ) AS people
     FROM ${messagesTable} m
     JOIN ${conversationsTable} c ON c.id = m.conversation_id AND c.mentor_id = ${mentorId}
     WHERE m.role = 'user'
@@ -88,7 +106,8 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
   `);
 
   type PersonRow = { folder_id: number; name: string; doc_count: number; ready_count: number; conv_count: number };
-  type QuestionRow = { content: string; conversation_id: number; conversation_title: string; last_asked_at: string; ask_count: number };
+  type PersonBadge = { folderId: number; name: string };
+  type QuestionRow = { content: string; conversation_id: number; conversation_title: string; last_asked_at: string; ask_count: number; people: PersonBadge[] | null };
   type TotalRow = { total: number };
 
   const topPeopleRows = topPeopleResult.rows as PersonRow[];
@@ -110,6 +129,7 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
       conversationTitle: r.conversation_title,
       createdAt: r.last_asked_at,
       askCount: r.ask_count,
+      people: r.people ?? [],
     })),
     totalConversations: convTotal,
     totalDocuments: docTotal,

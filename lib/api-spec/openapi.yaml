@@ -1220,12 +1220,26 @@ components:
         askCount:
           type: integer
           description: Number of times this exact question has been asked
+        people:
+          type: array
+          description: People (folders) whose documents were cited as sources in this conversation
+          items:
+            type: object
+            properties:
+              folderId:
+                type: integer
+              name:
+                type: string
+            required:
+              - folderId
+              - name
       required:
         - content
         - conversationId
         - conversationTitle
         - createdAt
         - askCount
+        - people
 
     AnalyticsSummary:
       type: object

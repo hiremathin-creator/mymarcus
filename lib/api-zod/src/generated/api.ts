@@ -33,6 +33,16 @@ export const GetAnalyticsResponse = zod.object({
       askCount: zod
         .number()
         .describe("Number of times this exact question has been asked"),
+      people: zod
+        .array(
+          zod.object({
+            folderId: zod.number(),
+            name: zod.string(),
+          }),
+        )
+        .describe(
+          "People (folders) whose documents were cited as sources in this conversation",
+        ),
     }),
   ),
   totalConversations: zod.number(),

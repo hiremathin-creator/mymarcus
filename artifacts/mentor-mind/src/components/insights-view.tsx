@@ -170,9 +170,25 @@ export function InsightsView() {
                     <p className="font-sans text-sm text-foreground/90 line-clamp-2 leading-snug">
                       {q.content}
                     </p>
-                    <p className="text-[10px] font-sans text-muted-foreground/50 mt-1">
-                      {formatDistanceToNow(new Date(q.createdAt), { addSuffix: true })}
-                    </p>
+                    <div className="flex items-center flex-wrap gap-1.5 mt-1.5">
+                      <p className="text-[10px] font-sans text-muted-foreground/50">
+                        {formatDistanceToNow(new Date(q.createdAt), { addSuffix: true })}
+                      </p>
+                      {q.people.length > 0 && (
+                        <>
+                          <span className="text-[10px] text-muted-foreground/30">·</span>
+                          {q.people.map(p => (
+                            <span
+                              key={p.folderId}
+                              className="inline-flex items-center gap-1 text-[10px] font-sans font-medium px-1.5 py-0.5 rounded-full bg-primary/8 text-primary/70 border border-primary/15"
+                            >
+                              <User className="h-2.5 w-2.5" />
+                              {p.name}
+                            </span>
+                          ))}
+                        </>
+                      )}
+                    </div>
                   </div>
                   {q.askCount > 1 && (
                     <span className="shrink-0 text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary/70 border border-primary/20">
