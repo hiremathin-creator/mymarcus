@@ -66,20 +66,21 @@ export async function processAndChunkDocument(
       .set({ status: "ready", chunkCount: chunks.length })
       .where(eq(documentsTable.id, documentId));
 
-    const [mentor] = await db
-      .select({ userId: mentorsTable.userId })
+    db.select({ userId: mentorsTable.userId })
       .from(mentorsTable)
-      .where(eq(mentorsTable.id, mentorId));
-    if (mentor?.userId) {
-      const month = new Date().toISOString().slice(0, 7);
-      await db
-        .insert(usageTable)
-        .values({ userId: mentor.userId, month, documentCount: 1 })
-        .onConflictDoUpdate({
-          target: [usageTable.userId, usageTable.month],
-          set: { documentCount: sql`${usageTable.documentCount} + 1` },
-        });
-    }
+      .where(eq(mentorsTable.id, mentorId))
+      .then(([mentor]) => {
+        if (!mentor?.userId) return;
+        const month = new Date().toISOString().slice(0, 7);
+        return db
+          .insert(usageTable)
+          .values({ userId: mentor.userId, month, documentCount: 1 })
+          .onConflictDoUpdate({
+            target: [usageTable.userId, usageTable.month],
+            set: { documentCount: sql`${usageTable.documentCount} + 1` },
+          });
+      })
+      .catch((err: unknown) => logger.warn({ err, documentId }, "Failed to record document usage"));
   } catch (err) {
     logger.error({ err, documentId }, "Failed to process document");
     await db
