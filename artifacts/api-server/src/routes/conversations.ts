@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, count, sql, and } from "drizzle-orm";
+import { eq, count, sql, and, inArray } from "drizzle-orm";
 import {
   db,
   conversationsTable,
@@ -54,35 +54,48 @@ router.get("/mentors/:id/conversations", requireAuth, async (req, res): Promise<
     .where(eq(conversationsTable.mentorId, params.data.id))
     .orderBy(sql`${conversationsTable.createdAt} DESC`);
 
-  const withCounts = await Promise.all(
-    convs.map(async (c) => {
-      const [msgCount] = await db
-        .select({ count: count() })
-        .from(messagesTable)
-        .where(eq(messagesTable.conversationId, c.id));
+  if (convs.length === 0) {
+    res.json([]);
+    return;
+  }
 
-      // Collect distinct people (folders) whose documents were cited in any assistant message
-      const peopleResult = await db.execute(sql`
-        SELECT DISTINCT f.id AS "folderId", f.name
-        FROM ${messagesTable} m
-        CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(m.sources) AS src
-        JOIN document_folder_assignments dfa
-          ON dfa.document_id = (src->>'documentId')::int
-          AND dfa.user_id = ${mentor.userId}
-        JOIN ${foldersTable} f ON f.id = dfa.folder_id
-        WHERE m.role = 'assistant'
-          AND m.conversation_id = ${c.id}
-        ORDER BY f.name
-      `);
+  const convIds = convs.map(c => c.id);
 
-      const people = (peopleResult.rows as { folderId: number; name: string }[]).map(r => ({
-        folderId: Number(r.folderId),
-        name: String(r.name),
-      }));
+  // Batch 1: message counts for all conversations in one query
+  const msgCounts = await db
+    .select({ conversationId: messagesTable.conversationId, count: count() })
+    .from(messagesTable)
+    .where(inArray(messagesTable.conversationId, convIds))
+    .groupBy(messagesTable.conversationId);
 
-      return { ...c, messageCount: Number(msgCount?.count ?? 0), people };
-    })
-  );
+  const msgCountMap = new Map(msgCounts.map(r => [r.conversationId, Number(r.count)]));
+
+  // Batch 2: all cited people across all conversations in one query
+  const peopleResult = await db.execute(sql`
+    SELECT DISTINCT m.conversation_id AS "conversationId", f.id AS "folderId", f.name
+    FROM ${messagesTable} m
+    CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(m.sources) AS src
+    JOIN document_folder_assignments dfa
+      ON dfa.document_id = (src->>'documentId')::int
+      AND dfa.user_id = ${mentor.userId}
+    JOIN ${foldersTable} f ON f.id = dfa.folder_id
+    WHERE m.role = 'assistant'
+      AND m.conversation_id = ANY(${sql.raw(`ARRAY[${convIds.join(",")}]::int[]`)})
+    ORDER BY f.name
+  `);
+
+  const peopleMap = new Map<number, { folderId: number; name: string }[]>();
+  for (const row of peopleResult.rows as { conversationId: number; folderId: number; name: string }[]) {
+    const convId = Number(row.conversationId);
+    if (!peopleMap.has(convId)) peopleMap.set(convId, []);
+    peopleMap.get(convId)!.push({ folderId: Number(row.folderId), name: String(row.name) });
+  }
+
+  const withCounts = convs.map(c => ({
+    ...c,
+    messageCount: msgCountMap.get(c.id) ?? 0,
+    people: peopleMap.get(c.id) ?? [],
+  }));
 
   res.json(withCounts);
 });
