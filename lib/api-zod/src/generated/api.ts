@@ -62,6 +62,12 @@ export const GetAnalyticsResponse = zod.object({
   ),
   totalConversations: zod.number(),
   totalDocuments: zod.number(),
+  activityByDay: zod.array(
+    zod.object({
+      date: zod.string().describe("ISO date string (YYYY-MM-DD)"),
+      conversationCount: zod.number(),
+    }),
+  ),
 });
 
 /**

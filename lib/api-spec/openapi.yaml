@@ -1274,6 +1274,18 @@ components:
         - term
         - count
 
+    ActivityDay:
+      type: object
+      properties:
+        date:
+          type: string
+          description: ISO date string (YYYY-MM-DD)
+        conversationCount:
+          type: integer
+      required:
+        - date
+        - conversationCount
+
     AnalyticsSummary:
       type: object
       properties:
@@ -1293,9 +1305,14 @@ components:
           type: integer
         totalDocuments:
           type: integer
+        activityByDay:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityDay"
       required:
         - topPeople
         - recentQuestions
         - topTopics
         - totalConversations
         - totalDocuments
+        - activityByDay

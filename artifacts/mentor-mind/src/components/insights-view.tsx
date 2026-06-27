@@ -1,11 +1,20 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useGetAnalytics } from "@workspace/api-client-react";
 import { Link } from "wouter";
 import { TrendingUp, MessageSquare, FileText, User, BarChart2, Calendar, Hash } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
-import { formatDistanceToNow, subDays, startOfDay } from "date-fns";
+import { formatDistanceToNow, subDays, startOfDay, format, eachDayOfInterval, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  CartesianGrid,
+} from "recharts";
 
 type Range = "7d" | "30d" | "all";
 
@@ -62,6 +71,95 @@ function TopicsCloud({ topics }: { topics: TopicItem[] }) {
   );
 }
 
+type ActivityDayItem = { date: string; conversationCount: number };
+
+function ActivityChart({
+  data,
+  range,
+}: {
+  data: ActivityDayItem[];
+  range: Range;
+}) {
+  const chartData = useMemo(() => {
+    if (range === "all") {
+      return data.map(d => ({
+        date: d.date,
+        label: format(parseISO(d.date), "MMM d"),
+        sessions: d.conversationCount,
+      }));
+    }
+
+    const days = range === "7d" ? 7 : 30;
+    const end = startOfDay(new Date());
+    const start = startOfDay(subDays(end, days - 1));
+    const byDate = new Map(data.map(d => [d.date, d.conversationCount]));
+
+    return eachDayOfInterval({ start, end }).map(d => {
+      const key = format(d, "yyyy-MM-dd");
+      return {
+        date: key,
+        label: range === "7d" ? format(d, "EEE") : format(d, "MMM d"),
+        sessions: byDate.get(key) ?? 0,
+      };
+    });
+  }, [data, range]);
+
+  const maxVal = Math.max(...chartData.map(d => d.sessions), 1);
+
+  const CustomTooltip = ({
+    active,
+    payload,
+    label,
+  }: {
+    active?: boolean;
+    payload?: { value: number }[];
+    label?: string;
+  }) => {
+    if (!active || !payload?.length) return null;
+    const count = payload[0].value;
+    return (
+      <div className="rounded-lg border border-border/40 bg-popover px-3 py-2 shadow-sm text-xs font-sans">
+        <p className="text-muted-foreground mb-0.5">{label}</p>
+        <p className="font-semibold text-foreground">
+          {count} {count === 1 ? "session" : "sessions"}
+        </p>
+      </div>
+    );
+  };
+
+  return (
+    <div className="p-4 rounded-xl border border-border/30 bg-card/40">
+      <ResponsiveContainer width="100%" height={140}>
+        <BarChart data={chartData} barSize={range === "30d" ? 8 : 16} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
+          <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border) / 0.3)" />
+          <XAxis
+            dataKey="label"
+            tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))", fontFamily: "sans-serif" }}
+            axisLine={false}
+            tickLine={false}
+            interval={range === "30d" ? 4 : 0}
+          />
+          <YAxis
+            allowDecimals={false}
+            domain={[0, maxVal]}
+            tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))", fontFamily: "sans-serif" }}
+            axisLine={false}
+            tickLine={false}
+            tickCount={Math.min(maxVal + 1, 5)}
+          />
+          <Tooltip content={<CustomTooltip />} cursor={{ fill: "hsl(var(--primary) / 0.06)", radius: 4 }} />
+          <Bar
+            dataKey="sessions"
+            fill="hsl(var(--primary) / 0.5)"
+            radius={[3, 3, 0, 0]}
+            activeBar={{ fill: "hsl(var(--primary) / 0.8)" }}
+          />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
 export function InsightsView() {
   const [range, setRange] = useState<Range>("all");
   const since = sinceFromRange(range);
@@ -75,10 +173,13 @@ export function InsightsView() {
   const topTopics = data?.topTopics ?? [];
   const totalConversations = data?.totalConversations ?? 0;
   const totalDocuments = data?.totalDocuments ?? 0;
+  const activityByDay = data?.activityByDay ?? [];
 
   const maxDocs = topPeople[0]?.docCount ?? 1;
 
   const rangeLabel = RANGES.find(r => r.value === range)?.label ?? "All time";
+
+  const hasActivity = activityByDay.some(d => d.conversationCount > 0);
 
   return (
     <motion.div
@@ -121,6 +222,8 @@ export function InsightsView() {
             <Skeleton className="h-20 rounded-xl" />
             <Skeleton className="h-20 rounded-xl" />
           </div>
+          <Skeleton className="h-4 w-40 mb-3 rounded" />
+          <Skeleton className="h-44 rounded-xl mb-8" />
           <Skeleton className="h-4 w-32 mb-4 rounded" />
           <div className="space-y-2">
             {[0, 1, 2].map(i => <Skeleton key={i} className="h-14 rounded-lg" />)}
@@ -133,7 +236,7 @@ export function InsightsView() {
       ) : (
         <>
           {/* Summary stat cards */}
-          <div className="grid grid-cols-2 gap-4 mb-10">
+          <div className="grid grid-cols-2 gap-4 mb-8">
             <div className="flex flex-col gap-1 p-5 rounded-xl border border-border/40 bg-card/40">
               <div className="flex items-center gap-2 text-muted-foreground mb-1">
                 <FileText className="h-4 w-4" />
@@ -155,6 +258,19 @@ export function InsightsView() {
               </p>
             </div>
           </div>
+
+          {/* Sessions over time chart */}
+          {(hasActivity || range !== "all") && (
+            <div className="mb-10">
+              <div className="flex items-center gap-2 mb-3">
+                <BarChart2 className="h-3.5 w-3.5 text-primary/60" />
+                <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
+                  Sessions over time
+                </p>
+              </div>
+              <ActivityChart data={activityByDay} range={range} />
+            </div>
+          )}
 
           {/* Top People leaderboard */}
           <div className="mb-10">

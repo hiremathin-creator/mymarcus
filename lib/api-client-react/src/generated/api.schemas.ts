@@ -273,12 +273,19 @@ export interface TopicTerm {
   count: number;
 }
 
+export interface ActivityDay {
+  /** ISO date string (YYYY-MM-DD) */
+  date: string;
+  conversationCount: number;
+}
+
 export interface AnalyticsSummary {
   topPeople: PersonStat[];
   recentQuestions: RecentQuestion[];
   topTopics: TopicTerm[];
   totalConversations: number;
   totalDocuments: number;
+  activityByDay: ActivityDay[];
 }
 
 export type GetAnalyticsParams = {

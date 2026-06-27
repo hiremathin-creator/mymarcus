@@ -246,11 +246,33 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
         SELECT COUNT(*)::int AS total FROM documents WHERE mentor_id = ${mentorId}
       `);
 
+  // Daily bucket: conversations per day within the selected range
+  const activityByDayResult = sinceDate
+    ? await db.execute(sql`
+        SELECT
+          TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+          COUNT(*)::int AS conversation_count
+        FROM ${conversationsTable}
+        WHERE mentor_id = ${mentorId} AND created_at >= ${sinceDate.toISOString()}
+        GROUP BY date
+        ORDER BY date ASC
+      `)
+    : await db.execute(sql`
+        SELECT
+          TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+          COUNT(*)::int AS conversation_count
+        FROM ${conversationsTable}
+        WHERE mentor_id = ${mentorId}
+        GROUP BY date
+        ORDER BY date ASC
+      `);
+
   type PersonRow = { folder_id: number; name: string; doc_count: number; ready_count: number; conv_count: number };
   type PersonBadge = { folderId: number; name: string };
   type QuestionRow = { content: string; conversation_id: number; conversation_title: string; last_asked_at: string; ask_count: number; people: PersonBadge[] | null };
   type TotalRow = { total: number };
   type MessageRow = { content: string };
+  type ActivityDayRow = { date: string; conversation_count: number };
 
   const topPeopleRows = topPeopleResult.rows as PersonRow[];
   const popularQuestionsRows = popularQuestionsResult.rows as QuestionRow[];
@@ -258,6 +280,7 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
   const docTotal = (docTotalResult.rows as TotalRow[])[0]?.total ?? 0;
   const userMessages = (userMessagesResult.rows as MessageRow[]).map(r => r.content);
   const topTopics = extractTopTopics(userMessages);
+  const activityByDayRows = activityByDayResult.rows as ActivityDayRow[];
 
   res.json({
     topPeople: topPeopleRows.map(r => ({
@@ -278,6 +301,10 @@ router.get("/analytics", requireAuth, async (req, res): Promise<void> => {
     topTopics,
     totalConversations: convTotal,
     totalDocuments: docTotal,
+    activityByDay: activityByDayRows.map(r => ({
+      date: r.date,
+      conversationCount: r.conversation_count,
+    })),
   });
 });
 
