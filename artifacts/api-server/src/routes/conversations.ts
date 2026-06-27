@@ -7,6 +7,7 @@ import {
   mentorsTable,
   documentsTable,
   foldersTable,
+  usageTable,
 } from "@workspace/db";
 import {
   ListConversationsParams,
@@ -310,6 +311,8 @@ Respond with: "Your knowledge base is empty. Please upload documents using the '
   res.setHeader("Connection", "keep-alive");
 
   let fullResponse = "";
+  let tokensIn = 0;
+  let tokensOut = 0;
 
   try {
     const stream = await openai.chat.completions.create({
@@ -317,6 +320,7 @@ Respond with: "Your knowledge base is empty. Please upload documents using the '
       max_completion_tokens: 8192,
       messages: chatMessages,
       stream: true,
+      stream_options: { include_usage: true },
     });
 
     for await (const chunk of stream) {
@@ -324,6 +328,10 @@ Respond with: "Your knowledge base is empty. Please upload documents using the '
       if (content) {
         fullResponse += content;
         res.write(`data: ${JSON.stringify({ content })}\n\n`);
+      }
+      if (chunk.usage) {
+        tokensIn = chunk.usage.prompt_tokens;
+        tokensOut = chunk.usage.completion_tokens;
       }
     }
 
@@ -333,6 +341,20 @@ Respond with: "Your knowledge base is empty. Please upload documents using the '
       content: fullResponse,
       sources,
     });
+
+    const month = new Date().toISOString().slice(0, 7);
+    const { userId } = req as typeof req & AuthedRequest;
+    db.insert(usageTable)
+      .values({ userId, month, questionCount: 1, tokenCountIn: tokensIn, tokenCountOut: tokensOut })
+      .onConflictDoUpdate({
+        target: [usageTable.userId, usageTable.month],
+        set: {
+          questionCount: sql`${usageTable.questionCount} + 1`,
+          tokenCountIn: sql`${usageTable.tokenCountIn} + ${tokensIn}`,
+          tokenCountOut: sql`${usageTable.tokenCountOut} + ${tokensOut}`,
+        },
+      })
+      .catch((err: unknown) => req.log.warn({ err }, "Failed to record usage"));
 
     res.write(`data: ${JSON.stringify({ done: true, sources })}\n\n`);
   } catch (err) {

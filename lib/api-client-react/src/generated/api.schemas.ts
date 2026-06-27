@@ -9,6 +9,15 @@ export interface HealthStatus {
   status: string;
 }
 
+export interface UsageSummary {
+  /** YYYY-MM format */
+  month: string;
+  questionCount: number;
+  documentCount: number;
+  tokenCountIn: number;
+  tokenCountOut: number;
+}
+
 export interface ApiError {
   error: string;
 }

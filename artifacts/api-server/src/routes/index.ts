@@ -8,6 +8,7 @@ import foldersRouter from "./folders";
 import folderAssignmentsRouter from "./folderAssignments";
 import peopleRouter from "./people";
 import analyticsRouter from "./analytics";
+import usageRouter from "./usage";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(foldersRouter);
 router.use(folderAssignmentsRouter);
 router.use(peopleRouter);
 router.use(analyticsRouter);
+router.use(usageRouter);
 
 export default router;

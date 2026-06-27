@@ -71,6 +71,17 @@ export const GetAnalyticsResponse = zod.object({
 });
 
 /**
+ * @summary Get current month's usage counters for the authenticated user
+ */
+export const GetUsageResponse = zod.object({
+  month: zod.string().describe("YYYY-MM format"),
+  questionCount: zod.number(),
+  documentCount: zod.number(),
+  tokenCountIn: zod.number(),
+  tokenCountOut: zod.number(),
+});
+
+/**
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({

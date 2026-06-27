@@ -9,6 +9,8 @@ servers:
 tags:
   - name: analytics
     description: Usage analytics
+  - name: usage
+    description: Per-user consumption counters
   - name: health
     description: Health operations
   - name: mentors
@@ -42,6 +44,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AnalyticsSummary"
+
+  /usage:
+    get:
+      operationId: getUsage
+      tags: [usage]
+      summary: Get current month's usage counters for the authenticated user
+      responses:
+        "200":
+          description: Usage summary for the current month
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageSummary"
 
   /healthz:
     get:
@@ -762,6 +777,27 @@ components:
           type: string
       required:
         - status
+
+    UsageSummary:
+      type: object
+      properties:
+        month:
+          type: string
+          description: YYYY-MM format
+        questionCount:
+          type: integer
+        documentCount:
+          type: integer
+        tokenCountIn:
+          type: integer
+        tokenCountOut:
+          type: integer
+      required:
+        - month
+        - questionCount
+        - documentCount
+        - tokenCountIn
+        - tokenCountOut
 
     ApiError:
       type: object

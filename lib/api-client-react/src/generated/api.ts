@@ -45,6 +45,7 @@ import type {
   SearchPeopleBody,
   SendMessageBody,
   UpdateMentorBody,
+  UsageSummary,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -142,6 +143,73 @@ export function useGetAnalytics<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetAnalyticsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get current month's usage counters for the authenticated user
+ */
+export const getGetUsageUrl = () => {
+  return `/api/usage`;
+};
+
+export const getUsage = async (
+  options?: RequestInit,
+): Promise<UsageSummary> => {
+  return customFetch<UsageSummary>(getGetUsageUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetUsageQueryKey = () => {
+  return [`/api/usage`] as const;
+};
+
+export const getGetUsageQueryOptions = <
+  TData = Awaited<ReturnType<typeof getUsage>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getUsage>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetUsageQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getUsage>>> = ({
+    signal,
+  }) => getUsage({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getUsage>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetUsageQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getUsage>>
+>;
+export type GetUsageQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get current month's usage counters for the authenticated user
+ */
+
+export function useGetUsage<
+  TData = Awaited<ReturnType<typeof getUsage>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getUsage>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetUsageQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

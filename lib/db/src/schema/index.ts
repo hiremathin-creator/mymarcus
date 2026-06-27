@@ -5,3 +5,4 @@ export * from "./conversations";
 export * from "./messages";
 export * from "./folders";
 export * from "./documentFolderAssignments";
+export * from "./usage";

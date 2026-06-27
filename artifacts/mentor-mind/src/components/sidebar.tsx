@@ -9,7 +9,7 @@ import { useFolders } from "@/hooks/use-folders";
 import { useDocumentFolders } from "@/hooks/use-document-folders";
 import { useAddPersonWizard } from "@/contexts/add-person-wizard-context";
 import { useWorkspace } from "@/hooks/use-workspace";
-import { useListConversations, getListConversationsQueryKey } from "@workspace/api-client-react";
+import { useListConversations, getListConversationsQueryKey, useGetUsage } from "@workspace/api-client-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -128,6 +128,8 @@ function FolderRow({ id, name, isActive, docCount, isMobile, onRename, onDelete,
   );
 }
 
+const SOFT_QUESTION_CEILING = 500;
+
 export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
   const { folders, isLoading: foldersLoading, renameFolder, deleteFolder } = useFolders();
   const { getDocIdsForFolder, removeFolderAssignments } = useDocumentFolders();
@@ -137,6 +139,7 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
   const { data: conversations, isLoading: convsLoading } = useListConversations(mentorId ?? 0, {
     query: { queryKey: getListConversationsQueryKey(mentorId ?? 0), enabled: !!mentorId },
   });
+  const { data: usage, isLoading: usageLoading } = useGetUsage();
 
   const handleDeleteFolder = (id: string) => {
     const folder = folders.find(f => f.id === id);
@@ -340,6 +343,40 @@ export function Sidebar({ isOpen, isMobile, onClose }: SidebarProps) {
               </button>
             );
           })
+        )}
+      </div>
+
+      {/* ── Usage footer ── */}
+      <div className="shrink-0 border-t border-border/30 px-3 py-2.5">
+        {usageLoading ? (
+          <div className="space-y-1.5">
+            <Skeleton className="h-2.5 w-24 rounded" />
+            <Skeleton className="h-1.5 w-full rounded-full" />
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[10px] font-sans text-muted-foreground/60">
+                {usage?.questionCount ?? 0} questions this month
+              </span>
+              {(usage?.questionCount ?? 0) >= SOFT_QUESTION_CEILING * 0.8 && (
+                <span className="text-[9px] font-sans text-amber-500/80">nearing limit</span>
+              )}
+            </div>
+            <div className="h-1 w-full rounded-full bg-muted/40 overflow-hidden">
+              <div
+                className={cn(
+                  "h-full rounded-full transition-all",
+                  (usage?.questionCount ?? 0) >= SOFT_QUESTION_CEILING * 0.8
+                    ? "bg-amber-400/60"
+                    : "bg-primary/30"
+                )}
+                style={{
+                  width: `${Math.min(100, ((usage?.questionCount ?? 0) / SOFT_QUESTION_CEILING) * 100)}%`,
+                }}
+              />
+            </div>
+          </>
         )}
       </div>
     </>
