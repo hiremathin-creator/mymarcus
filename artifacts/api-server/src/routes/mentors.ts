@@ -7,6 +7,7 @@ import {
   conversationsTable,
   documentChunksTable,
   messagesTable,
+  foldersTable,
 } from "@workspace/db";
 import {
   CreateMentorBody,
@@ -277,7 +278,26 @@ router.get("/mentors/:id/recent-activity", requireAuth, async (req, res): Promis
         .select({ count: count() })
         .from(messagesTable)
         .where(eq(messagesTable.conversationId, c.id));
-      return { ...c, messageCount: Number(msgCount?.count ?? 0) };
+
+      const peopleResult = await db.execute(sql`
+        SELECT DISTINCT f.id AS "folderId", f.name
+        FROM ${messagesTable} m
+        CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(m.sources) AS src
+        JOIN document_folder_assignments dfa
+          ON dfa.document_id = (src->>'documentId')::int
+          AND dfa.user_id = ${mentor.userId}
+        JOIN ${foldersTable} f ON f.id = dfa.folder_id
+        WHERE m.role = 'assistant'
+          AND m.conversation_id = ${c.id}
+        ORDER BY f.name
+      `);
+
+      const people = (peopleResult.rows as { folderId: number; name: string }[]).map(r => ({
+        folderId: Number(r.folderId),
+        name: String(r.name),
+      }));
+
+      return { ...c, messageCount: Number(msgCount?.count ?? 0), people };
     })
   );
 

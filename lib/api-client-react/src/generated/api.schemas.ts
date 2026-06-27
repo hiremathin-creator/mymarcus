@@ -89,12 +89,19 @@ export interface Document {
   createdAt: string;
 }
 
+export type ConversationPeopleItem = {
+  folderId: number;
+  name: string;
+};
+
 export interface Conversation {
   id: number;
   mentorId: number;
   title: string;
   messageCount: number;
   createdAt: string;
+  /** People (folders) whose documents were cited as sources in any assistant message in this conversation */
+  people: ConversationPeopleItem[];
 }
 
 export interface MentorRecentActivity {

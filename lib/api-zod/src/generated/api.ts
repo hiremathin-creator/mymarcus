@@ -195,6 +195,16 @@ export const GetMentorRecentActivityResponse = zod.object({
       title: zod.string(),
       messageCount: zod.number(),
       createdAt: zod.coerce.date(),
+      people: zod
+        .array(
+          zod.object({
+            folderId: zod.number(),
+            name: zod.string(),
+          }),
+        )
+        .describe(
+          "People (folders) whose documents were cited as sources in any assistant message in this conversation",
+        ),
     }),
   ),
 });
@@ -315,6 +325,16 @@ export const ListConversationsResponseItem = zod.object({
   title: zod.string(),
   messageCount: zod.number(),
   createdAt: zod.coerce.date(),
+  people: zod
+    .array(
+      zod.object({
+        folderId: zod.number(),
+        name: zod.string(),
+      }),
+    )
+    .describe(
+      "People (folders) whose documents were cited as sources in any assistant message in this conversation",
+    ),
 });
 export const ListConversationsResponse = zod.array(
   ListConversationsResponseItem,

@@ -1873,11 +1873,17 @@ export default function Home() {
                   <div className="space-y-2">
                     {conversations!.slice().reverse().map(conv => (
                       <div key={conv.id} className="group relative flex items-center">
-                        <Link href={`/conversations/${conv.id}`} className="flex-1">
-                          <div className="flex items-center p-4 bg-card/60 border border-border/40 rounded-lg hover:bg-card/80 hover:border-primary/30 transition-all cursor-pointer pr-12">
+                        <div
+                          role="link"
+                          tabIndex={0}
+                          onClick={() => setLocation(`/conversations/${conv.id}`)}
+                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setLocation(`/conversations/${conv.id}`); }}
+                          className="flex-1 cursor-pointer"
+                        >
+                          <div className="flex items-center p-4 bg-card/60 border border-border/40 rounded-lg hover:bg-card/80 hover:border-primary/30 transition-all pr-12">
                             <div className="min-w-0 flex-1">
                               <p className="font-serif text-sm text-foreground truncate">{conv.title}</p>
-                              <div className="flex items-center gap-3 mt-1 text-[11px] font-sans text-muted-foreground">
+                              <div className="flex items-center gap-3 mt-1 text-[11px] font-sans text-muted-foreground flex-wrap">
                                 <span className="flex items-center gap-1">
                                   <CalendarDays className="h-3 w-3" />
                                   {format(new Date(conv.createdAt), "MMM d, yyyy")}
@@ -1886,10 +1892,26 @@ export default function Home() {
                                   <MessageSquare className="h-3 w-3" />
                                   {conv.messageCount} messages
                                 </span>
+                                {conv.people && conv.people.length > 0 && (
+                                  <>
+                                    <span className="text-[10px] text-muted-foreground/30">·</span>
+                                    {conv.people.map(p => (
+                                      <button
+                                        key={p.folderId}
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); setLocation(`/people/${p.folderId}`); }}
+                                        className="inline-flex items-center gap-1 text-[10px] font-sans font-medium px-1.5 py-0.5 rounded-full bg-primary/8 text-primary/70 border border-primary/15 hover:bg-primary/15 hover:text-primary transition-colors"
+                                      >
+                                        <User className="h-2.5 w-2.5" />
+                                        {p.name}
+                                      </button>
+                                    ))}
+                                  </>
+                                )}
                               </div>
                             </div>
                           </div>
-                        </Link>
+                        </div>
                         <div className="absolute right-2 opacity-0 group-hover:opacity-100 transition-opacity">
                           <AlertDialog>
                             <AlertDialogTrigger asChild>

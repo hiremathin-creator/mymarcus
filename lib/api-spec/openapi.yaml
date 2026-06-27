@@ -974,12 +974,26 @@ components:
         createdAt:
           type: string
           format: date-time
+        people:
+          type: array
+          description: People (folders) whose documents were cited as sources in any assistant message in this conversation
+          items:
+            type: object
+            properties:
+              folderId:
+                type: integer
+              name:
+                type: string
+            required:
+              - folderId
+              - name
       required:
         - id
         - mentorId
         - title
         - messageCount
         - createdAt
+        - people
 
     CreateConversationBody:
       type: object
