@@ -15,7 +15,7 @@ import { ChevronUp, ChevronDown, ChevronsUpDown, ShieldAlert } from "lucide-reac
 import { format, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
 
-type SortKey = "questionCount" | "documentCountAllTime" | "tokenCountIn" | "tokenCountOut" | "estimatedCostCents" | "joinedAt";
+type SortKey = "email" | "joinedAt" | "questionCount" | "documentCountAllTime" | "tokenCountIn" | "tokenCountOut" | "estimatedCostCents";
 type SortDir = "asc" | "desc";
 
 function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; sortDir: SortDir }) {
@@ -197,7 +197,9 @@ export default function AdminPage() {
                 <Table>
                   <TableHeader>
                     <TableRow className="border-border/30 hover:bg-transparent">
-                      <TableHead className="text-[11px] font-sans pl-5">Email</TableHead>
+                      <TableHead className="cursor-pointer select-none text-[11px] font-sans pl-5" onClick={() => handleSort("email")}>
+                        Email<SortIcon col="email" sortKey={sortKey} sortDir={sortDir} />
+                      </TableHead>
                       {colHead("joinedAt", "Joined")}
                       {colHead("questionCount", "Questions")}
                       {colHead("documentCountAllTime", "Docs (all time)")}
