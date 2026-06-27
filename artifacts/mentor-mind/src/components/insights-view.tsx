@@ -271,13 +271,15 @@ export function InsightsView() {
                             <>
                               <span className="text-[10px] text-muted-foreground/30">·</span>
                               {q.people.map(p => (
-                                <span
+                                <Link
                                   key={p.folderId}
-                                  className="inline-flex items-center gap-1 text-[10px] font-sans font-medium px-1.5 py-0.5 rounded-full bg-primary/8 text-primary/70 border border-primary/15"
+                                  href={`/people/${p.folderId}`}
+                                  onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-1 text-[10px] font-sans font-medium px-1.5 py-0.5 rounded-full bg-primary/8 text-primary/70 border border-primary/15 hover:bg-primary/15 hover:text-primary transition-colors"
                                 >
                                   <User className="h-2.5 w-2.5" />
                                   {p.name}
-                                </span>
+                                </Link>
                               ))}
                             </>
                           )}
