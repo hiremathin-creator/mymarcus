@@ -29,6 +29,30 @@ const STOPWORDS = new Set([
   "need","talk","ask","give","come","go","find","help","work","time","good","new","first","last","long",
   "great","little","own","right","high","old","part","large","next","early","young","important","few",
   "public","bad","same","able",
+
+  // Generic conversation meta-words (high-frequency, zero thematic signal)
+  // These appear in virtually every sentence and tell you nothing about the topic.
+  "question","questions","answer","answers","point","points","example","examples",
+  "interesting","different","approach","approaches","kind","sort","type","types",
+  "lot","lots","bit","stuff","something","anything","nothing","everything",
+  "someone","anyone","everyone","nobody","somebody","everybody",
+  "maybe","perhaps","probably","definitely","certainly","obviously","basically",
+  "actually","essentially","generally","typically","usually","often","sometimes",
+  "always","never","still","already","yet","back","around","though","although",
+  "however","therefore","since","unless","whether","either","neither",
+  "mean","means","meant","quite","pretty","simply","clearly","exactly",
+  "sense","matter","matters","whole","entire","specific","particular",
+  "certain","various","several","across","within","without","along","toward",
+  "versus","via","per",
+
+  // Founder/investor conversation filler
+  // Terms that saturate every transcript in this domain and carry no discriminative
+  // thematic signal — i.e. knowing someone said "startup" tells you nothing about
+  // *which* startup topic they were discussing.
+  "startup","startups","company","companies","founder","founders","investor","investors",
+  "idea","ideas","story","stories","conversation","conversations","discussion","discussions",
+  "meeting","meetings","call","calls","feedback","advice","update","updates",
+  "pitch","pitches","space","spaces",
 ]);
 
 const BIGRAM_MIN_COUNT = 2;
