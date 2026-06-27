@@ -32,16 +32,12 @@ const STOPWORDS = new Set([
 ]);
 
 const BIGRAM_MIN_COUNT = 2;
-// Suppress a unigram when a bigram containing it covers this fraction of its occurrences
-const BIGRAM_COVERAGE_THRESHOLD = 0.6;
+// Suppress a unigram when a bigram that contains it covers this fraction of its occurrences.
+// 0.8 = "mostly covered" — at least 80% of the word's appearances are inside that phrase.
+const BIGRAM_COVERAGE_THRESHOLD = 0.8;
 
-function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9'\s-]/g, " ")
-    .split(/\s+/)
-    .map(t => t.replace(/^['-]+|['-]+$/g, ""))
-    .filter(w => w.length >= 3 && !STOPWORDS.has(w) && !/^\d+$/.test(w));
+function isContentWord(w: string): boolean {
+  return w.length >= 3 && !STOPWORDS.has(w) && !/^\d+$/.test(w);
 }
 
 function extractTopTopics(messages: string[], topN = 20): { term: string; count: number }[] {
@@ -49,14 +45,30 @@ function extractTopTopics(messages: string[], topN = 20): { term: string; count:
   const bigramFreq = new Map<string, number>();
 
   for (const text of messages) {
-    const words = tokenize(text);
-    for (const word of words) {
-      unigramFreq.set(word, (unigramFreq.get(word) ?? 0) + 1);
+    // Produce one clean token per original word — preserving original adjacency.
+    // Do NOT filter stopwords here; we need them to detect real adjacency.
+    const rawTokens = text
+      .toLowerCase()
+      .replace(/[^a-z0-9'\s-]/g, " ")
+      .split(/\s+/)
+      .map(t => t.replace(/^['-]+|['-]+$/g, ""));
+
+    // Unigrams: count every content word
+    for (const word of rawTokens) {
+      if (isContentWord(word)) {
+        unigramFreq.set(word, (unigramFreq.get(word) ?? 0) + 1);
+      }
     }
-    // Bigrams: adjacent non-stopword word pairs within the same message
-    for (let i = 0; i < words.length - 1; i++) {
-      const bigram = `${words[i]} ${words[i + 1]}`;
-      bigramFreq.set(bigram, (bigramFreq.get(bigram) ?? 0) + 1);
+
+    // Bigrams: only when tokens[i] and tokens[i+1] are BOTH content words
+    // AND they are truly adjacent in the original text (no stopword collapsing).
+    for (let i = 0; i < rawTokens.length - 1; i++) {
+      const w1 = rawTokens[i];
+      const w2 = rawTokens[i + 1];
+      if (isContentWord(w1) && isContentWord(w2)) {
+        const bigram = `${w1} ${w2}`;
+        bigramFreq.set(bigram, (bigramFreq.get(bigram) ?? 0) + 1);
+      }
     }
   }
 
@@ -65,8 +77,8 @@ function extractTopTopics(messages: string[], topN = 20): { term: string; count:
     ([, c]) => c >= BIGRAM_MIN_COUNT
   );
 
-  // For each unigram, check if any bigram covers >= threshold of its occurrences
-  // Build a map: unigram → max bigram coverage ratio
+  // For each promoted bigram, compute what fraction of each constituent word's
+  // occurrences it accounts for. Track the maximum ratio per unigram.
   const unigramCoverage = new Map<string, number>();
   for (const [bigram, bigramCount] of promotedBigrams) {
     const [w1, w2] = bigram.split(" ");
@@ -80,15 +92,13 @@ function extractTopTopics(messages: string[], topN = 20): { term: string; count:
     }
   }
 
-  // Build the combined term list
+  // Combine: promoted bigrams + unigrams not dominated by any bigram
   const all: { term: string; count: number }[] = [];
 
-  // Include bigrams above threshold
   for (const [term, count] of promotedBigrams) {
     all.push({ term, count });
   }
 
-  // Include unigrams that are NOT dominated by a bigram
   for (const [term, count] of unigramFreq.entries()) {
     const coverage = unigramCoverage.get(term) ?? 0;
     if (coverage < BIGRAM_COVERAGE_THRESHOLD) {
