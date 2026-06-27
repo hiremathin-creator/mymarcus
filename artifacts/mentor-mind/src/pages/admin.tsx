@@ -15,7 +15,7 @@ import { ChevronUp, ChevronDown, ChevronsUpDown, ShieldAlert } from "lucide-reac
 import { format, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
 
-type SortKey = "questionCount" | "documentCountAllTime" | "tokenCountIn" | "tokenCountOut" | "estimatedCostDollars" | "joinedAt";
+type SortKey = "questionCount" | "documentCountAllTime" | "tokenCountIn" | "tokenCountOut" | "estimatedCostCents" | "joinedAt";
 type SortDir = "asc" | "desc";
 
 function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; sortDir: SortDir }) {
@@ -57,7 +57,7 @@ function KpiCardSkeleton() {
 export default function AdminPage() {
   const currentMonth = new Date().toISOString().slice(0, 7);
   const [month, setMonth] = useState<string>(currentMonth);
-  const [sortKey, setSortKey] = useState<SortKey>("estimatedCostDollars");
+  const [sortKey, setSortKey] = useState<SortKey>("estimatedCostCents");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
 
   const { data: months } = useGetAdminMonths();
@@ -165,8 +165,8 @@ export default function AdminPage() {
               />
               <KpiCard
                 label="Est. COGS"
-                value={`$${stats.estimatedCostDollars.toFixed(2)}`}
-                sub="GPT-4o-mini rates"
+                value={`$${(stats.estimatedCostCents / 100).toFixed(2)}`}
+                sub={`~$${(stats.estimatedCostCents / 100 * 0.7).toFixed(2)}–$${(stats.estimatedCostCents / 100 * 1.3).toFixed(2)} range`}
               />
             </>
           ) : null}
@@ -203,7 +203,7 @@ export default function AdminPage() {
                       {colHead("documentCountAllTime", "Docs (all time)")}
                       {colHead("tokenCountIn", "Tokens in")}
                       {colHead("tokenCountOut", "Tokens out")}
-                      {colHead("estimatedCostDollars", "Est. cost")}
+                      {colHead("estimatedCostCents", "Est. cost")}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -239,7 +239,7 @@ export default function AdminPage() {
                             {row.tokenCountOut.toLocaleString()}
                           </TableCell>
                           <TableCell className="font-sans text-sm text-right tabular-nums pr-5">
-                            ${row.estimatedCostDollars.toFixed(2)}
+                            ${(row.estimatedCostCents / 100).toFixed(2)}
                           </TableCell>
                         </TableRow>
                       ))

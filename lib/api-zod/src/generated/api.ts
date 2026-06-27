@@ -100,7 +100,9 @@ export const GetAdminStatsResponse = zod.object({
   activeUsersThisMonth: zod.number(),
   totalQuestionsThisMonth: zod.number(),
   totalDocumentsThisMonth: zod.number(),
-  estimatedCostDollars: zod.number(),
+  estimatedCostCents: zod
+    .number()
+    .describe("Estimated COGS in cents (integer). Divide by 100 for dollars."),
 });
 
 /**
@@ -118,7 +120,9 @@ export const GetAdminUsersResponseItem = zod.object({
   documentCountAllTime: zod.number(),
   tokenCountIn: zod.number(),
   tokenCountOut: zod.number(),
-  estimatedCostDollars: zod.number(),
+  estimatedCostCents: zod
+    .number()
+    .describe("Estimated COGS in cents (integer). Divide by 100 for dollars."),
 });
 export const GetAdminUsersResponse = zod.array(GetAdminUsersResponseItem);
 

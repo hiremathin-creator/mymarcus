@@ -54,8 +54,11 @@ router.get("/admin/stats", requireAuth, requireAdmin, async (req, res): Promise<
 
   const tokensIn = Number(usageAgg?.totalTokensIn ?? 0);
   const tokensOut = Number(usageAgg?.totalTokensOut ?? 0);
-  const estimatedCostDollars =
-    Math.round(((tokensIn / 1_000_000) * 2 + (tokensOut / 1_000_000) * 8) * 100) / 100;
+  // Rates: $0.000000002/token in, $0.000000008/token out (GPT-4o-mini)
+  // estimatedCostCents = dollars * 100
+  const estimatedCostCents = Math.round(
+    (tokensIn * 0.000000002 + tokensOut * 0.000000008) * 100
+  );
 
   res.json({
     month,
@@ -63,7 +66,7 @@ router.get("/admin/stats", requireAuth, requireAdmin, async (req, res): Promise<
     activeUsersThisMonth: Number(usageAgg?.activeUsers ?? 0),
     totalQuestionsThisMonth: Number(usageAgg?.totalQuestions ?? 0),
     totalDocumentsThisMonth: Number(usageAgg?.totalDocuments ?? 0),
-    estimatedCostDollars,
+    estimatedCostCents,
   });
 });
 
@@ -121,8 +124,10 @@ router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<
     const clerk = clerkByUser.get(userId);
     const tokensIn = usage?.tokenCountIn ?? 0;
     const tokensOut = usage?.tokenCountOut ?? 0;
-    const estimatedCostDollars =
-      Math.round(((tokensIn / 1_000_000) * 2 + (tokensOut / 1_000_000) * 8) * 100) / 100;
+    // Rates: $0.000000002/token in, $0.000000008/token out (GPT-4o-mini)
+    const estimatedCostCents = Math.round(
+      (tokensIn * 0.000000002 + tokensOut * 0.000000008) * 100
+    );
 
     return {
       userId,
@@ -132,7 +137,7 @@ router.get("/admin/users", requireAuth, requireAdmin, async (req, res): Promise<
       documentCountAllTime: docCountByUser.get(userId) ?? 0,
       tokenCountIn: tokensIn,
       tokenCountOut: tokensOut,
-      estimatedCostDollars,
+      estimatedCostCents,
     };
   });
 

@@ -889,15 +889,16 @@ components:
           type: integer
         totalDocumentsThisMonth:
           type: integer
-        estimatedCostDollars:
-          type: number
+        estimatedCostCents:
+          type: integer
+          description: Estimated COGS in cents (integer). Divide by 100 for dollars.
       required:
         - month
         - totalUsers
         - activeUsersThisMonth
         - totalQuestionsThisMonth
         - totalDocumentsThisMonth
-        - estimatedCostDollars
+        - estimatedCostCents
 
     AdminUserRow:
       type: object
@@ -917,8 +918,9 @@ components:
           type: integer
         tokenCountOut:
           type: integer
-        estimatedCostDollars:
-          type: number
+        estimatedCostCents:
+          type: integer
+          description: Estimated COGS in cents (integer). Divide by 100 for dollars.
       required:
         - userId
         - email
@@ -927,7 +929,7 @@ components:
         - documentCountAllTime
         - tokenCountIn
         - tokenCountOut
-        - estimatedCostDollars
+        - estimatedCostCents
 
     ApiError:
       type: object

@@ -24,7 +24,8 @@ export interface AdminStats {
   activeUsersThisMonth: number;
   totalQuestionsThisMonth: number;
   totalDocumentsThisMonth: number;
-  estimatedCostDollars: number;
+  /** Estimated COGS in cents (integer). Divide by 100 for dollars. */
+  estimatedCostCents: number;
 }
 
 export interface AdminUserRow {
@@ -37,7 +38,8 @@ export interface AdminUserRow {
   documentCountAllTime: number;
   tokenCountIn: number;
   tokenCountOut: number;
-  estimatedCostDollars: number;
+  /** Estimated COGS in cents (integer). Divide by 100 for dollars. */
+  estimatedCostCents: number;
 }
 
 export interface ApiError {
