@@ -59,6 +59,10 @@ const BIGRAM_MIN_COUNT = 2;
 // Suppress a unigram when a bigram that contains it covers this fraction of its occurrences.
 // 0.8 = "mostly covered" — at least 80% of the word's appearances are inside that phrase.
 const BIGRAM_COVERAGE_THRESHOLD = 0.8;
+// Multiply the effective ranking score of a multi-word phrase by this factor so that
+// meaningful phrases (e.g. "venture capital") outrank their component single words (e.g.
+// "capital") even when the raw bigram frequency is somewhat lower.
+const PHRASE_SCORE_MULTIPLIER = 2.2;
 
 function isContentWord(w: string): boolean {
   return w.length >= 3 && !STOPWORDS.has(w) && !/^\d+$/.test(w);
@@ -117,21 +121,24 @@ function extractTopTopics(messages: string[], topN = 20): { term: string; count:
   }
 
   // Combine: promoted bigrams + unigrams not dominated by any bigram
-  const all: { term: string; count: number }[] = [];
+  // Score = raw count × multiplier for phrases, raw count × 1 for single words.
+  // This ensures "venture capital" (count=5, score=11) beats "capital" (count=8, score=8)
+  // even when coverage didn't fully suppress the unigram.
+  const all: { term: string; count: number; score: number }[] = [];
 
   for (const [term, count] of promotedBigrams) {
-    all.push({ term, count });
+    all.push({ term, count, score: count * PHRASE_SCORE_MULTIPLIER });
   }
 
   for (const [term, count] of unigramFreq.entries()) {
     const coverage = unigramCoverage.get(term) ?? 0;
     if (coverage < BIGRAM_COVERAGE_THRESHOLD) {
-      all.push({ term, count });
+      all.push({ term, count, score: count });
     }
   }
 
   return all
-    .sort((a, b) => b.count - a.count)
+    .sort((a, b) => b.score - a.score)
     .slice(0, topN)
     .map(({ term, count }) => ({ term, count }));
 }
