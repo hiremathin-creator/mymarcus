@@ -82,6 +82,47 @@ export const GetUsageResponse = zod.object({
 });
 
 /**
+ * @summary List months that have usage data (owner only)
+ */
+export const GetAdminMonthsResponseItem = zod.string();
+export const GetAdminMonthsResponse = zod.array(GetAdminMonthsResponseItem);
+
+/**
+ * @summary KPI summary for a given month (owner only)
+ */
+export const GetAdminStatsQueryParams = zod.object({
+  month: zod.coerce.string().optional(),
+});
+
+export const GetAdminStatsResponse = zod.object({
+  month: zod.string(),
+  totalUsers: zod.number(),
+  activeUsersThisMonth: zod.number(),
+  totalQuestionsThisMonth: zod.number(),
+  totalDocumentsThisMonth: zod.number(),
+  estimatedCostDollars: zod.number(),
+});
+
+/**
+ * @summary Per-user usage breakdown for a given month (owner only)
+ */
+export const GetAdminUsersQueryParams = zod.object({
+  month: zod.coerce.string().optional(),
+});
+
+export const GetAdminUsersResponseItem = zod.object({
+  userId: zod.string(),
+  email: zod.string().nullable(),
+  joinedAt: zod.coerce.date().nullable(),
+  questionCount: zod.number(),
+  documentCountAllTime: zod.number(),
+  tokenCountIn: zod.number(),
+  tokenCountOut: zod.number(),
+  estimatedCostDollars: zod.number(),
+});
+export const GetAdminUsersResponse = zod.array(GetAdminUsersResponseItem);
+
+/**
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({

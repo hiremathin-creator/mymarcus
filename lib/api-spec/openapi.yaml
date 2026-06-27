@@ -11,6 +11,8 @@ tags:
     description: Usage analytics
   - name: usage
     description: Per-user consumption counters
+  - name: admin
+    description: Owner-only admin endpoints
   - name: health
     description: Health operations
   - name: mentors
@@ -57,6 +59,81 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UsageSummary"
+
+  /admin/months:
+    get:
+      operationId: getAdminMonths
+      tags: [admin]
+      summary: List months that have usage data (owner only)
+      responses:
+        "200":
+          description: Array of YYYY-MM month strings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /admin/stats:
+    get:
+      operationId: getAdminStats
+      tags: [admin]
+      summary: KPI summary for a given month (owner only)
+      parameters:
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+            description: YYYY-MM format, defaults to current month
+      responses:
+        "200":
+          description: Admin KPI stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStats"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /admin/users:
+    get:
+      operationId: getAdminUsers
+      tags: [admin]
+      summary: Per-user usage breakdown for a given month (owner only)
+      parameters:
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+            description: YYYY-MM format, defaults to current month
+      responses:
+        "200":
+          description: List of user rows with stats
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminUserRow"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
 
   /healthz:
     get:
@@ -798,6 +875,59 @@ components:
         - documentCount
         - tokenCountIn
         - tokenCountOut
+
+    AdminStats:
+      type: object
+      properties:
+        month:
+          type: string
+        totalUsers:
+          type: integer
+        activeUsersThisMonth:
+          type: integer
+        totalQuestionsThisMonth:
+          type: integer
+        totalDocumentsThisMonth:
+          type: integer
+        estimatedCostDollars:
+          type: number
+      required:
+        - month
+        - totalUsers
+        - activeUsersThisMonth
+        - totalQuestionsThisMonth
+        - totalDocumentsThisMonth
+        - estimatedCostDollars
+
+    AdminUserRow:
+      type: object
+      properties:
+        userId:
+          type: string
+        email:
+          type: ["string", "null"]
+        joinedAt:
+          type: ["string", "null"]
+          format: date-time
+        questionCount:
+          type: integer
+        documentCountAllTime:
+          type: integer
+        tokenCountIn:
+          type: integer
+        tokenCountOut:
+          type: integer
+        estimatedCostDollars:
+          type: number
+      required:
+        - userId
+        - email
+        - joinedAt
+        - questionCount
+        - documentCountAllTime
+        - tokenCountIn
+        - tokenCountOut
+        - estimatedCostDollars
 
     ApiError:
       type: object

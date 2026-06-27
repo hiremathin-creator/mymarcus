@@ -14,6 +14,7 @@ import Ingest from "@/pages/ingest";
 import Conversation from "@/pages/conversation";
 import NotFound from "@/pages/not-found";
 import Landing from "@/pages/landing";
+import Admin from "@/pages/admin";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -142,6 +143,19 @@ function ProtectedApp() {
   );
 }
 
+function AdminRoute() {
+  return (
+    <>
+      <Show when="signed-in">
+        <Admin />
+      </Show>
+      <Show when="signed-out">
+        <Redirect to="/" />
+      </Show>
+    </>
+  );
+}
+
 function ClerkQueryClientCacheInvalidator() {
   const { addListener } = useClerk();
   const qc = useQueryClient();
@@ -202,6 +216,7 @@ function ClerkProviderWithRoutes() {
             <Route path="/" component={HomeRedirect} />
             <Route path="/sign-in/*?" component={SignInPage} />
             <Route path="/sign-up/*?" component={SignUpPage} />
+            <Route path="/admin" component={AdminRoute} />
             <Route path="/app" component={ProtectedApp} />
             <Route path="/ingest" component={ProtectedApp} />
             <Route path="/conversations/:id" component={ProtectedApp} />

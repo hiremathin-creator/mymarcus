@@ -70,6 +70,7 @@ Users upload their own content (text, articles, YouTube transcripts) into a pers
 |---|---|---|---|
 | `RESEND_API_KEY` | For emails | — | Resend transactional email API key. If absent, email sending is silently skipped. |
 | `FROM_EMAIL` | No | `MyMarcus <noreply@mymarcus.app>` | Sender address used in all outgoing emails. |
+| `ADMIN_USER_ID` | For `/admin` page | — | Your Clerk user ID (starts with `user_`). If not set, all requests to `/api/admin/*` return 403. Set via Replit Secrets. |
 
 ## User preferences
 

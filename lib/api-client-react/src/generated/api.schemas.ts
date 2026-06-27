@@ -18,6 +18,28 @@ export interface UsageSummary {
   tokenCountOut: number;
 }
 
+export interface AdminStats {
+  month: string;
+  totalUsers: number;
+  activeUsersThisMonth: number;
+  totalQuestionsThisMonth: number;
+  totalDocumentsThisMonth: number;
+  estimatedCostDollars: number;
+}
+
+export interface AdminUserRow {
+  userId: string;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  joinedAt: string | null;
+  questionCount: number;
+  documentCountAllTime: number;
+  tokenCountIn: number;
+  tokenCountOut: number;
+  estimatedCostDollars: number;
+}
+
 export interface ApiError {
   error: string;
 }
@@ -302,6 +324,20 @@ export type GetAnalyticsParams = {
    * ISO 8601 date string — only include activity on or after this date
    */
   since?: string;
+};
+
+export type GetAdminStatsParams = {
+  /**
+   * YYYY-MM format, defaults to current month
+   */
+  month?: string;
+};
+
+export type GetAdminUsersParams = {
+  /**
+   * YYYY-MM format, defaults to current month
+   */
+  month?: string;
 };
 
 export type ReprocessAudioDocument202 = {
