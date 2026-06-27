@@ -105,7 +105,9 @@ export default function Ingest() {
     posthog.capture("document_added", { type, mentor_id: mentorId, title, doc_count: 1, person_name: personName });
     toast({
       title: "Document queued",
-      description: `${source} is being processed and will be ready shortly.`,
+      description: personName
+        ? `${source} is being processed and will be added to ${personName}.`
+        : `${source} is being processed and will be ready shortly.`,
     });
     setLocation("/app");
   };
@@ -231,11 +233,11 @@ export default function Ingest() {
         </p>
       </div>
 
-      {folders.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
-            Add to person <span className="font-normal normal-case">(optional)</span>
-          </p>
+      <div className="space-y-2">
+        <p className="text-xs font-sans font-semibold uppercase tracking-widest text-muted-foreground">
+          Add to person <span className="font-normal normal-case">(optional)</span>
+        </p>
+        {folders.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {folders.map(f => (
               <button
@@ -253,8 +255,16 @@ export default function Ingest() {
               </button>
             ))}
           </div>
-        </div>
-      )}
+        ) : (
+          <p className="text-xs font-sans text-muted-foreground">
+            No people yet.{" "}
+            <Link href="/app?view=people" className="underline underline-offset-2 hover:text-foreground transition-colors">
+              Create a person
+            </Link>{" "}
+            to tag this content.
+          </p>
+        )}
+      </div>
 
       <Tabs defaultValue="youtube" className="w-full">
         <TabsList className="grid grid-cols-3 h-11 bg-card border border-border/50 font-sans p-1">
@@ -309,6 +319,9 @@ export default function Ingest() {
                   {allDone && (
                     <p className="text-sm font-medium text-foreground mb-3">
                       {doneCount} of {jobs.length} transcripts queued
+                      {selectedFolderName && doneCount > 0 && (
+                        <span className="text-muted-foreground font-normal ml-1.5">→ {selectedFolderName}</span>
+                      )}
                       {failedCount > 0 && <span className="text-destructive ml-2">({failedCount} failed)</span>}
                     </p>
                   )}
