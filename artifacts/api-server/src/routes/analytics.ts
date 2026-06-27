@@ -31,23 +31,75 @@ const STOPWORDS = new Set([
   "public","bad","same","able",
 ]);
 
+const BIGRAM_MIN_COUNT = 2;
+// Suppress a unigram when a bigram containing it covers this fraction of its occurrences
+const BIGRAM_COVERAGE_THRESHOLD = 0.6;
+
+function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9'\s-]/g, " ")
+    .split(/\s+/)
+    .map(t => t.replace(/^['-]+|['-]+$/g, ""))
+    .filter(w => w.length >= 3 && !STOPWORDS.has(w) && !/^\d+$/.test(w));
+}
+
 function extractTopTopics(messages: string[], topN = 20): { term: string; count: number }[] {
-  const freq = new Map<string, number>();
+  const unigramFreq = new Map<string, number>();
+  const bigramFreq = new Map<string, number>();
+
   for (const text of messages) {
-    const tokens = text
-      .toLowerCase()
-      .replace(/[^a-z0-9'\s-]/g, " ")
-      .split(/\s+/);
-    for (const token of tokens) {
-      const word = token.replace(/^['-]+|['-]+$/g, "");
-      if (word.length < 3 || STOPWORDS.has(word) || /^\d+$/.test(word)) continue;
-      freq.set(word, (freq.get(word) ?? 0) + 1);
+    const words = tokenize(text);
+    for (const word of words) {
+      unigramFreq.set(word, (unigramFreq.get(word) ?? 0) + 1);
+    }
+    // Bigrams: adjacent non-stopword word pairs within the same message
+    for (let i = 0; i < words.length - 1; i++) {
+      const bigram = `${words[i]} ${words[i + 1]}`;
+      bigramFreq.set(bigram, (bigramFreq.get(bigram) ?? 0) + 1);
     }
   }
-  return Array.from(freq.entries())
-    .sort((a, b) => b[1] - a[1])
+
+  // Collect bigrams that meet the minimum frequency threshold
+  const promotedBigrams = Array.from(bigramFreq.entries()).filter(
+    ([, c]) => c >= BIGRAM_MIN_COUNT
+  );
+
+  // For each unigram, check if any bigram covers >= threshold of its occurrences
+  // Build a map: unigram → max bigram coverage ratio
+  const unigramCoverage = new Map<string, number>();
+  for (const [bigram, bigramCount] of promotedBigrams) {
+    const [w1, w2] = bigram.split(" ");
+    for (const word of [w1, w2]) {
+      const uniCount = unigramFreq.get(word) ?? 0;
+      if (uniCount > 0) {
+        const ratio = bigramCount / uniCount;
+        const prev = unigramCoverage.get(word) ?? 0;
+        if (ratio > prev) unigramCoverage.set(word, ratio);
+      }
+    }
+  }
+
+  // Build the combined term list
+  const all: { term: string; count: number }[] = [];
+
+  // Include bigrams above threshold
+  for (const [term, count] of promotedBigrams) {
+    all.push({ term, count });
+  }
+
+  // Include unigrams that are NOT dominated by a bigram
+  for (const [term, count] of unigramFreq.entries()) {
+    const coverage = unigramCoverage.get(term) ?? 0;
+    if (coverage < BIGRAM_COVERAGE_THRESHOLD) {
+      all.push({ term, count });
+    }
+  }
+
+  return all
+    .sort((a, b) => b.count - a.count)
     .slice(0, topN)
-    .map(([term, count]) => ({ term, count }));
+    .map(({ term, count }) => ({ term, count }));
 }
 
 const router: IRouter = Router();
